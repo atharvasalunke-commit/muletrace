@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MuleTrace — Security Admin</title>
+<title>Admin | MuleTrace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
@@ -177,9 +177,9 @@
     <span class="badge badge-sim">SIMULATED DATA</span>
   </a>
   <nav class="nav" aria-label="Primary navigation">
-    <a href="/">Live graph</a>
+    <a href="/">Live dashboard</a>
     <a href="/me">My dashboard</a>
-    <a href="/upload">Upload data</a>
+    <a href="/upload">Upload file</a>
     <a class="active" href="/admin">Admin</a>
     <a href="/logout">Log out</a>
   </nav>
@@ -188,21 +188,21 @@
 <main>
   <section class="hero">
     <div>
-      <span class="eyebrow">SECURITY OFFICER CONSOLE · AUTO-REFRESH 3S</span>
-      <h1>Governance &amp; controls.</h1>
-      <p class="lead">Manage false-alarm releases, verified payroll allowlists, rollout safety mode, live Redis counters, and the activity log.</p>
+      <span class="eyebrow">SECURITY OFFICERS ONLY</span>
+      <h1>Admin</h1>
+      <p class="lead">Close false alarms, verify trusted accounts, change the mode, and see who did what.</p>
     </div>
 
     <div class="mode-card" id="mode-card" data-mode="AUTO_HOLD">
       <div class="mode-top">
-        <span>Rollout Mode</span>
-        <span class="mode-pill"><i class="mode-dot" aria-hidden="true"></i><span id="mode-pill-text">GUARD ACTIVE</span></span>
+        <span>Mode</span>
+        <span class="mode-pill"><i class="mode-dot" aria-hidden="true"></i><span id="mode-pill-text">HOLDING MONEY</span></span>
       </div>
       <select id="mode" aria-label="Rollout mode">
-        <option value="AUTO_HOLD">02 Auto hold — freeze and hold when flagged</option>
-        <option value="SHADOW">01 Shadow — only log what would be held</option>
+        <option value="AUTO_HOLD">Auto hold: freeze and hold scam money</option>
+        <option value="SHADOW">Shadow: only record what would be held</option>
       </select>
-      <p class="mode-note">Only a <strong>SECURITY</strong> officer can change mode. Reset restores Auto Hold.</p>
+      <p class="mode-note">Reset on the live dashboard switches back to Auto hold.</p>
     </div>
   </section>
 
@@ -227,7 +227,7 @@
         <h2>Verified accounts</h2>
         <span class="panel-sub" id="allow-count">0 verified</span>
       </div>
-      <p class="panel-intro">Verified accounts (e.g. employers) are skipped when paying many people. <strong>SECURITY</strong> role required.</p>
+      <p class="panel-intro">A verified account, such as an employer paying salaries, is never flagged as a suspect.</p>
       <form id="add">
         <input id="account" type="number" min="1" placeholder="Account id" required>
         <input id="reason" placeholder="Why it is trusted (e.g. Payroll)" maxlength="200" required>
@@ -244,12 +244,12 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>Live activity · last 24 hours</h2>
+      <h2>Account activity, last 24 hours</h2>
       <span class="redis-pill">Redis: <b id="redis">...</b></span>
     </div>
     <div class="panel-scroll">
       <table>
-        <thead><tr><th>Account</th><th>Transfers out</th><th>Receivers</th><th>Transfers in</th><th>Payers</th></tr></thead>
+        <thead><tr><th>Account</th><th>Payments out</th><th>Receivers</th><th>Payments in</th><th>Payers</th></tr></thead>
         <tbody id="counters"></tbody>
       </table>
     </div>
@@ -312,7 +312,7 @@
   function syncModeCard(m) {
     const card = byId('mode-card');
     card.dataset.mode = m;
-    byId('mode-pill-text').textContent = m === 'SHADOW' ? 'OBSERVING · ₹0 HELD' : 'GUARD ACTIVE';
+    byId('mode-pill-text').textContent = m === 'SHADOW' ? 'ONLY WATCHING' : 'HOLDING MONEY';
   }
 
   async function change(url, options) {
@@ -348,19 +348,19 @@
             }
           };
         }
-        return row(['#' + c.id, c.suspectName, badge(c.status, c.status === 'OPEN' ? 'badge-open' : 'badge-closed'),
+        return row(['#' + c.id, c.suspectName + ' · A/C ' + c.suspectAccountId, badge(c.status, c.status === 'OPEN' ? 'badge-open' : 'badge-closed'),
           '\u20B9' + c.heldAmount.toLocaleString('en-IN'), action]);
       }));
       byId('redis').textContent = live.redis;
       const maxOut = Math.max(1, ...live.accounts.map(c => c.transfersOut || 0));
       byId('counters').replaceChildren(...live.accounts.map(c =>
-        row([c.name, barCell(c.transfersOut, maxOut, c.receivers >= 4), String(c.receivers), String(c.transfersIn), String(c.payers)])));
+        row([c.name + ' · A/C ' + c.accountId, barCell(c.transfersOut, maxOut, c.receivers >= 4), String(c.receivers), String(c.transfersIn), String(c.payers)])));
       byId('allowlist').replaceChildren(...accounts.map(a => {
         const button = document.createElement('button');
         button.className = 'btn-danger-outline';
         button.textContent = 'Remove';
         button.onclick = () => change('/api/allowlist/' + a.accountId, { method: 'DELETE' });
-        return row(['#' + a.accountId, a.name, a.reason, a.addedBy, button]);
+        return row(['A/C ' + a.accountId, a.name, a.reason, a.addedBy, button]);
       }));
       byId('audit').replaceChildren(...log.map(e =>
         row([new Date(e.at).toLocaleTimeString([], { hour12: false }), e.actor, badge(e.action, 'badge-action'), e.detail])));

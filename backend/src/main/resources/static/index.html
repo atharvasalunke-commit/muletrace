@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MuleTrace — Live Scam Trail Dashboard</title>
+  <title>Live dashboard | MuleTrace</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet" />
@@ -25,7 +25,7 @@
       <span class="brand-title">MuleTrace</span>
       <span class="badge badge-sim">SIMULATED DATA</span>
       <span class="brand-divider" aria-hidden="true"></span>
-      <p class="subtitle">Trace scam money across mule accounts and hold only what is tainted</p>
+      <p class="subtitle">Traces scam money across accounts and holds only the scam amount</p>
     </div>
 
     <div class="controls">
@@ -33,13 +33,13 @@
         <span class="dot dot-idle" id="poll-dot"></span>
         <span class="mono" id="poll-label">Connecting…</span>
       </div>
-      <button class="btn btn-secondary" id="btn-start" type="button">Start Traffic</button>
-      <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
+      <button class="btn btn-secondary" id="btn-start" type="button">Start normal payments</button>
+      <button class="btn btn-danger" id="btn-scam" type="button">Run a scam</button>
       <button class="btn btn-ghost" id="btn-reset" type="button">Reset</button>
       <span class="nav-divider" aria-hidden="true"></span>
       <a class="btn btn-secondary nav-link" href="/me">My dashboard</a>
-      <a class="btn btn-ghost nav-link" href="/upload">Upload data</a>
-      <a class="btn btn-ghost nav-link" href="/admin">Admin</a>
+      <a class="btn btn-ghost nav-link" href="/upload">Upload file</a>
+      <a class="btn btn-ghost nav-link" href="/admin" style="display: none">Admin</a>
       <a class="btn btn-ghost nav-link" href="/logout">Log out</a>
     </div>
   </header>
@@ -50,8 +50,8 @@
   <div class="mode-popup hidden" id="mode-popup" data-rollout="AUTO_HOLD" role="status" aria-live="polite">
     <span class="mode-popup-dot" aria-hidden="true"></span>
     <div class="mode-popup-body">
-      <strong class="mode-popup-title mono" id="mode-popup-title">02 AUTO HOLD · GUARD ACTIVE</strong>
-      <span class="mode-popup-sub" id="mode-popup-sub">Freezes suspect &amp; places partial holds when flagged</span>
+      <strong class="mode-popup-title mono" id="mode-popup-title">AUTO HOLD · HOLDING MONEY</strong>
+      <span class="mode-popup-sub" id="mode-popup-sub">Freezes the suspect and holds the scam money.</span>
     </div>
     <span class="mode-popup-timer" id="mode-popup-timer" aria-hidden="true"></span>
   </div>
@@ -65,7 +65,7 @@
       </div>
       <div class="modal-body">
         <p id="release-modal-summary"></p>
-        <p class="modal-note">Only a security officer (<code>SECURITY</code> role) can release holds or dismiss cases. Every action is recorded in the activity log.</p>
+        <p class="modal-note">Only a security officer can do this. It is recorded in the activity log.</p>
       </div>
       <div class="modal-actions">
         <button class="btn btn-secondary" id="release-cancel" type="button">Cancel</button>
@@ -78,24 +78,24 @@
     <!-- Asymmetric Editorial Header + Calm Rollout Mode Selector (GET/PUT /api/mode) -->
     <section class="intro-row reveal-band" style="--delay: 0ms" aria-label="Overview and rollout controls">
       <div class="intro-copy">
-        <span class="eyebrow mono">FORENSIC LEDGER · INTRA-BANK TRACE</span>
-        <h1 class="hero-title">Hold only what is <span class="accent-text">tainted.</span></h1>
-        <p class="hero-lead">Real-time transfer surveillance that freezes the suspect account, places partial holds on downstream mules, and keeps innocent funds usable.</p>
+        <span class="eyebrow mono" id="data-source">LOADING</span>
+        <h1 class="hero-title" >Live dashboard</h1>
+        <p class="hero-lead" id="page-lead">Watch made-up payments as they happen. When an account passes on scam money, MuleTrace freezes it and holds only the scam amount in the other accounts.</p>
       </div>
 
       <div class="ops-bar" id="ops-bar" data-rollout="AUTO_HOLD" aria-label="Rollout mode selector">
         <div class="ops-bar-top">
           <div class="ops-bar-title">
-            <span class="section-cap inline-cap">Rollout Mode</span>
-            <span class="mode-state-pill mono" id="mode-state-pill"><i class="mode-dot" aria-hidden="true"></i><span id="mode-state-text">GUARD ACTIVE</span></span>
+            <span class="section-cap inline-cap">Mode</span>
+            <span class="mode-state-pill mono" id="mode-state-pill"><i class="mode-dot" aria-hidden="true"></i><span id="mode-state-text">HOLDING MONEY</span></span>
           </div>
           <span class="infra-pill" id="redis-pill"><i class="dot dot-idle" id="redis-dot"></i><span class="mono" id="redis-label">Redis: —</span></span>
         </div>
         <div class="segmented" role="group" aria-label="Mode selector">
-          <button class="seg-btn" data-mode="SHADOW" type="button" title="Only log what would be held — ₹0 frozen"><span class="seg-num mono">01</span> Shadow</button>
-          <button class="seg-btn active" data-mode="AUTO_HOLD" type="button" title="Freeze suspect &amp; place partial holds when flagged"><span class="seg-num mono">02</span> Auto Hold</button>
+          <button class="seg-btn" data-mode="SHADOW" type="button" title="Only log what would be held — ₹0 frozen">Shadow</button>
+          <button class="seg-btn active" data-mode="AUTO_HOLD" type="button" title="Freeze suspect &amp; place partial holds when flagged">Auto hold</button>
         </div>
-        <span class="ops-hint" id="mode-hint">Freezes suspect &amp; places partial holds on flagged trails (Reset restores Auto Hold)</span>
+        <span class="ops-hint" id="mode-hint">Freezes the suspect and holds the scam money. Reset switches back to Auto hold.</span>
       </div>
     </section>
 
@@ -105,7 +105,7 @@
         <span class="kpi-accent accent-safe"></span>
         <div class="kpi-body">
           <div class="kpi-head-row">
-            <span class="kpi-label">Money Held (Saved)</span>
+            <span class="kpi-label">Money held (saved)</span>
             <span class="kpi-index mono" aria-hidden="true">01</span>
           </div>
           <strong class="kpi-value kpi-value-primary mono" id="kpi-held">₹0</strong>
@@ -113,7 +113,7 @@
             <span class="kpi-meter-seg meter-safe" id="meter-held" style="width: 0%"></span>
             <span class="kpi-meter-seg meter-danger" id="meter-lost" style="width: 0%"></span>
           </div>
-          <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
+          <span class="kpi-sub" id="kpi-held-sub">People can still use their own money</span>
         </div>
       </article>
 
@@ -121,7 +121,7 @@
         <span class="kpi-accent accent-brand"></span>
         <div class="kpi-body">
           <div class="kpi-head-row">
-            <span class="kpi-label">Scam Source</span>
+            <span class="kpi-label">Scam amount</span>
             <span class="kpi-index mono" aria-hidden="true">02</span>
           </div>
           <strong class="kpi-value mono" id="kpi-source">₹0</strong>
@@ -136,14 +136,14 @@
         <span class="kpi-accent accent-danger"></span>
         <div class="kpi-body">
           <div class="kpi-head-row">
-            <span class="kpi-label">Withdrawn (Lost)</span>
+            <span class="kpi-label">Withdrawn (lost)</span>
             <span class="kpi-index mono" aria-hidden="true">03</span>
           </div>
           <strong class="kpi-value mono" id="kpi-withdrawn">₹0</strong>
           <div class="kpi-meter kpi-meter-thin" aria-hidden="true">
             <span class="kpi-meter-seg meter-danger" id="meter-loss-only" style="width: 0%"></span>
           </div>
-          <span class="kpi-sub mono" id="kpi-check-sub">Check: source = held + withdrawn</span>
+          <span class="kpi-sub mono" id="kpi-check-sub">Scam amount = held + withdrawn</span>
         </div>
       </article>
 
@@ -151,7 +151,7 @@
         <span class="kpi-accent accent-brown"></span>
         <div class="kpi-body">
           <div class="kpi-head-row">
-            <span class="kpi-label">Flagged Cases</span>
+            <span class="kpi-label">Cases</span>
             <span class="kpi-index mono" aria-hidden="true">04</span>
           </div>
           <strong class="kpi-value mono" id="kpi-cases">0</strong>
@@ -167,15 +167,15 @@
     <!-- Connected Services Strip (GET /api/status) -->
     <section class="services reveal-band" style="--delay: 72ms" aria-label="Connected services">
       <div class="svc-cell">
-        <div class="svc-head"><i class="dot dot-idle" id="svc-db-dot"></i><strong>MySQL database</strong></div>
+        <div class="svc-head"><i class="dot dot-idle" id="svc-db-dot"></i><strong>Database (MySQL)</strong></div>
         <p class="mono" id="svc-db">Checking…</p>
       </div>
       <div class="svc-cell">
-        <div class="svc-head"><i class="dot dot-idle" id="svc-redis-dot"></i><strong>Redis · last 24 hours</strong></div>
+        <div class="svc-head"><i class="dot dot-idle" id="svc-redis-dot"></i><strong>Live counters (Redis)</strong></div>
         <p class="mono" id="svc-redis">Checking…</p>
       </div>
       <div class="svc-cell">
-        <div class="svc-head"><i class="dot dot-idle" id="svc-model-dot"></i><strong>ML model service (xgb-1)</strong></div>
+        <div class="svc-head"><i class="dot dot-idle" id="svc-model-dot"></i><strong>Model (shown only, the rule decides)</strong></div>
         <p class="mono" id="svc-model">Checking…</p>
       </div>
     </section>
@@ -184,13 +184,13 @@
       <article class="panel graph-panel">
         <div class="panel-head">
           <div>
-            <h2>Live Transfer Graph</h2>
-            <p class="panel-sub" id="graph-sub">Waiting for transfers…</p>
+            <h2>Payment graph</h2>
+            <p class="panel-sub" id="graph-sub">No payments yet</p>
           </div>
           <div class="graph-actions">
             <div class="segmented" role="group" aria-label="Graph view mode">
-              <button class="seg-btn active" id="btn-view-all" type="button">All Traffic</button>
-              <button class="seg-btn" id="btn-view-case" type="button">Selected Case</button>
+              <button class="seg-btn active" id="btn-view-all" type="button">All payments</button>
+              <button class="seg-btn" id="btn-view-case" type="button">Selected case</button>
             </div>
             <button class="btn btn-icon" id="btn-fit" type="button" title="Fit graph to view">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -205,16 +205,16 @@
         <div class="graph-stage">
           <div id="cy" aria-label="Transfer network graph"></div>
           <div class="graph-empty" id="graph-empty">
-            <p>Press <strong>Start Traffic</strong> to start normal activity, or <strong>Run Scam</strong> to trace one of three randomized mule scams live.</p>
+            <p>Press <strong>Start normal payments</strong> for ordinary activity, or <strong>Run a scam</strong> to see one caught.</p>
           </div>
         </div>
 
         <div class="legend">
           <span class="legend-item"><i class="ring rg-victim"></i>Victim</span>
-          <span class="legend-item"><i class="ring rg-suspect"></i>Suspect (Frozen)</span>
-          <span class="legend-item"><i class="ring rg-mule-held"></i>Mule (Held)</span>
-          <span class="legend-item"><i class="ring rg-mule-clear"></i>Mule (₹0 Held)</span>
-          <span class="legend-item"><i class="ring-diamond"></i>Cash Out</span>
+          <span class="legend-item"><i class="ring rg-suspect"></i>Suspect (frozen)</span>
+          <span class="legend-item"><i class="ring rg-mule-held"></i>Mule (money held)</span>
+          <span class="legend-item"><i class="ring rg-mule-clear"></i>Mule (nothing held)</span>
+          <span class="legend-item"><i class="ring-diamond"></i>Cash withdrawal</span>
           <span class="legend-item"><i class="line-swatch"></i>Blocked</span>
         </div>
       </article>
@@ -222,14 +222,14 @@
       <aside class="panel case-panel">
         <div class="panel-head">
           <div>
-            <h2>Case Details</h2>
-            <p class="panel-sub">Inspect the trail, release accounts, dismiss false alarms, or write a report</p>
+            <h2>Cases</h2>
+            <p class="panel-sub">Pick a case to see its graph, accounts and actions</p>
           </div>
         </div>
 
         <div class="case-panel-body">
           <div class="cases-list" id="cases-list">
-            <p class="muted-empty">No flagged cases yet — traffic looks calm.</p>
+            <p class="muted-empty">No cases yet.</p>
           </div>
 
           <div class="case-detail hidden" id="case-detail">
@@ -281,10 +281,10 @@
 
             <div class="report-footer">
               <div class="report-head">
-                <span class="section-cap">Case Actions</span>
+                <span class="section-cap">Case actions</span>
                 <div class="act-pair">
-                  <button class="btn btn-release btn-reject hidden" id="btn-dismiss" type="button" title="Release every account in this case (SECURITY only)">False Alarm: Release All</button>
-                  <button class="btn btn-secondary btn-sm" id="btn-report" type="button">Generate Report</button>
+                  <button class="btn btn-release btn-reject hidden" id="btn-dismiss" type="button" title="Release every account in this case (SECURITY only)">False alarm: release all</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-report" type="button">Write report</button>
                 </div>
               </div>
               <p class="report-text hidden" id="case-report-text"></p>
@@ -298,14 +298,14 @@
     <section class="panel feed-panel reveal-band" id="console-panel" style="--delay: 144ms">
       <div class="panel-head console-head">
         <div class="console-tabs" role="tablist" aria-label="Operations console views">
-          <button class="filter-tab active" data-tab="transfers" type="button" role="tab">Live Transfers <span class="tab-count" id="cnt-tx">0</span></button>
-          <button class="filter-tab" data-tab="allowlist" type="button" role="tab">Verified Allowlist <span class="tab-count" id="cnt-allowlist">0</span></button>
-          <button class="filter-tab" data-tab="counters" type="button" role="tab">Redis 24h Counters <span class="tab-count" id="cnt-counters">0</span></button>
-          <button class="filter-tab" data-tab="audit" type="button" role="tab">Activity Log <span class="tab-count" id="cnt-audit">0</span></button>
+          <button class="filter-tab active" data-tab="transfers" type="button" role="tab">Payments <span class="tab-count" id="cnt-tx">0</span></button>
+          <button class="filter-tab" data-tab="allowlist" type="button" role="tab">Verified accounts <span class="tab-count" id="cnt-allowlist">0</span></button>
+          <button class="filter-tab" data-tab="counters" type="button" role="tab">Account activity <span class="tab-count" id="cnt-counters">0</span></button>
+          <button class="filter-tab" data-tab="audit" type="button" role="tab">Activity log <span class="tab-count" id="cnt-audit">0</span></button>
         </div>
         <div class="console-meta">
           <span class="feed-live-pill mono hidden" id="feed-live-pill"><i class="live-wave-dot" aria-hidden="true"></i><span id="feed-live-text">IN-FLIGHT</span></span>
-          <p class="panel-sub" id="console-sub">0 transactions loaded · newest first</p>
+          <p class="panel-sub" id="console-sub">0 payments, newest first</p>
         </div>
         <span class="trace-loader" id="console-loader" aria-hidden="true"></span>
       </div>
@@ -322,12 +322,12 @@
               <th>Type</th>
               <th class="num">Amount</th>
               <th>Status</th>
-              <th class="num">Rule Score</th>
-              <th class="num">ML Score</th>
+              <th class="num">Rule score</th>
+              <th class="num">Model score</th>
             </tr>
           </thead>
           <tbody id="feed-body">
-            <tr><td colspan="9" class="muted-empty">No transactions yet.</td></tr>
+            <tr><td colspan="9" class="muted-empty">No payments yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -336,7 +336,7 @@
         <form class="allowlist-form" id="allowlist-form">
           <input id="allowlist-account" type="number" min="1" placeholder="Account ID (e.g. 20 for Employer)" required />
           <input id="allowlist-reason" type="text" maxlength="200" placeholder="Why it is trusted (e.g. Verified payroll run)" required />
-          <button class="btn btn-confirm btn-sm" id="btn-allowlist-add" type="submit">Verify Account</button>
+          <button class="btn btn-confirm btn-sm" id="btn-allowlist-add" type="submit">Verify account</button>
         </form>
         <div class="table-wrap feed-wrap">
           <table class="mini-table feed-table">
@@ -345,8 +345,8 @@
                 <th>ID</th>
                 <th>Account</th>
                 <th>Reason</th>
-                <th>Added By</th>
-                <th>Added At (UTC)</th>
+                <th>Added by</th>
+                <th>Added at (UTC)</th>
                 <th class="num">Action</th>
               </tr>
             </thead>
@@ -362,14 +362,14 @@
           <thead>
             <tr>
               <th>Account</th>
-              <th class="num">Transfers Out</th>
+              <th class="num">Payments out</th>
               <th class="num">Receivers</th>
-              <th class="num">Transfers In</th>
+              <th class="num">Payments in</th>
               <th class="num">Payers</th>
             </tr>
           </thead>
           <tbody id="counters-body">
-            <tr><td colspan="5" class="muted-empty">No 24h Redis activity yet.</td></tr>
+            <tr><td colspan="5" class="muted-empty">No account activity in the last 24 hours.</td></tr>
           </tbody>
         </table>
       </div>
@@ -386,11 +386,12 @@
             </tr>
           </thead>
           <tbody id="audit-body">
-            <tr><td colspan="5" class="muted-empty">No activity logged yet.</td></tr>
+            <tr><td colspan="5" class="muted-empty">Nothing recorded yet.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
   </main>
+  <script src="/nav.js"></script>
 </body>
 </html>

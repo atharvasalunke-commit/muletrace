@@ -11,14 +11,14 @@
 
   const MODE_META = {
     SHADOW: {
-      prefix: "01 SHADOW",
-      pill: "OBSERVING · ₹0 HELD",
-      hint: "Shadow mode: only logs what would be held (₹0 frozen or held)",
+      prefix: "SHADOW",
+      pill: "ONLY WATCHING",
+      hint: "Only records what would be held. Nothing is frozen.",
     },
     AUTO_HOLD: {
-      prefix: "02 AUTO HOLD",
-      pill: "GUARD ACTIVE",
-      hint: "Freezes suspect & places partial holds on flagged trails (Reset restores Auto Hold)",
+      prefix: "AUTO HOLD",
+      pill: "HOLDING MONEY",
+      hint: "Freezes the suspect and holds the scam money. Reset switches back to Auto hold.",
     },
   };
 
@@ -429,10 +429,11 @@
 
     const totalElements = nodesMap.size + edgesList.length;
     el("graph-empty").classList.toggle("hidden", totalElements > 0);
+    renderSource();
     el("graph-sub").textContent = useCaseOnly
       ? `Case #${caseDetail.id} trail · ${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`
       : totalElements === 0
-        ? "Waiting for transfers…"
+        ? "No payments yet"
         : `${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`;
 
     if (useCaseOnly) {
@@ -509,7 +510,7 @@
     node.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1)}%`;
   }
 
-  function makeAcctChip(label, cls = "") {
+  function makeAcctChip(label, cls = "", accountId = null) {
     const wrap = document.createElement("span");
     wrap.className = "acct-cell";
     const chip = document.createElement("span");
@@ -520,6 +521,13 @@
     txt.className = "acct-name";
     txt.textContent = label;
     wrap.append(chip, txt);
+    if (accountId != null) {
+      const num = document.createElement("span");
+      num.className = "mono muted-text";
+      num.style.whiteSpace = "nowrap";
+      num.textContent = `A/C ${accountId}`;
+      wrap.appendChild(num);
+    }
     return wrap;
   }
 
@@ -544,7 +552,7 @@
       el("kpi-source").textContent = "₹0";
       el("kpi-source-sub").textContent = "No active case";
       el("kpi-held").textContent = "₹0";
-      el("kpi-held-sub").textContent = "Partial holds keep own funds usable";
+      el("kpi-held-sub").textContent = "People can still use their own money";
       el("kpi-withdrawn").textContent = "₹0";
       tickKpi("kpi-source", "₹0", "source");
       tickKpi("kpi-held", "₹0", "held");
@@ -555,7 +563,7 @@
       setMeter("meter-loss-only", 0);
       setMeter("risk-gauge-fill", 0);
       if (gauge) gauge.classList.remove("is-flagged");
-      checkEl.textContent = "Check: source = held + withdrawn";
+      checkEl.textContent = "Scam amount = held + withdrawn";
       checkEl.className = "kpi-sub mono";
       el("kpi-risk-sub").textContent = "Threshold: 0.80";
       return;
@@ -606,7 +614,7 @@
     if (state.cases.length === 0) {
       const p = document.createElement("p");
       p.className = "muted-empty";
-      p.textContent = "No flagged cases yet — traffic looks calm.";
+      p.textContent = "No cases yet.";
       list.appendChild(p);
       return;
     }
@@ -624,7 +632,7 @@
       const left = document.createElement("div");
       const title = document.createElement("div");
       title.className = "case-item-title";
-      title.textContent = `Case #${c.id} — ${c.suspectName || `Account #${c.suspectAccountId}`}`;
+      title.textContent = `Case #${c.id}: ${c.suspectName || `Account #${c.suspectAccountId}`}`;
       const meta = document.createElement("div");
       meta.className = "case-item-meta";
       meta.textContent = `${c.status} · Score ${Number(c.riskScore).toFixed(2)} · Lost ${formatINR(c.withdrawnAmount)}`;
@@ -655,10 +663,10 @@
     const consEl = el("case-conservation");
     const releasedAmt = Number(c.sourceAmount) - (Number(c.heldAmount) + Number(c.withdrawnAmount));
     if (releasedAmt > 0.01) {
-      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
+      consEl.textContent = `scam ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
       consEl.className = "conservation mono released";
     } else {
-      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+      consEl.textContent = `scam ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
       consEl.className = "conservation mono";
     }
     el("case-risk-val").textContent = Number(c.riskScore).toFixed(2);
@@ -724,7 +732,7 @@
       else { tr.className = "row-mule-clear"; }
 
       const tdName = document.createElement("td");
-      tdName.appendChild(makeAcctChip(acc.name || `#${acc.id}`, chipCls));
+      tdName.appendChild(makeAcctChip(acc.name || "Account", chipCls, acc.id));
 
       const tdRole = document.createElement("td");
       const rBadge = document.createElement("span");
@@ -780,10 +788,10 @@
     });
 
     const subs = {
-      transfers: `${state.transactions.length} transactions loaded · newest first`,
-      allowlist: `${state.allowlist.length} verified account(s) skipped when paying many people`,
-      counters: `Redis: ${state.counters.redis || "—"} · rolling 24h transfer counts`,
-      audit: `${state.auditLogs.length} recent activity event(s)`,
+      transfers: `${state.transactions.length} payments, newest first`,
+      allowlist: `${state.allowlist.length} verified account(s), never flagged as a suspect`,
+      counters: `Last 24 hours, counted in Redis (${state.counters.redis || "—"})`,
+      audit: `${state.auditLogs.length} recent action(s)`,
     };
     el("console-sub").textContent = subs[state.consoleTab] || "";
   }
@@ -800,7 +808,7 @@
       const td = document.createElement("td");
       td.colSpan = 9;
       td.className = "muted-empty";
-      td.textContent = "No transactions yet.";
+      td.textContent = "No payments yet.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -830,13 +838,13 @@
       tdTime.textContent = formatTime(tx.createdAt);
 
       const tdFrom = document.createElement("td");
-      tdFrom.appendChild(makeAcctChip(tx.fromName || `#${tx.from}`, high ? "chip-frozen" : ""));
+      tdFrom.appendChild(makeAcctChip(tx.fromName || "Account", high ? "chip-frozen" : "", tx.from));
 
       const tdTo = document.createElement("td");
       const arrow = document.createElement("span");
       arrow.className = "dir-arrow";
       arrow.textContent = "→";
-      const toNode = makeAcctChip(isCashOut ? "CASH OUT" : (tx.toName || `#${tx.to}`), isCashOut ? "chip-cash" : (tx.status === "BLOCKED" ? "chip-frozen" : ""));
+      const toNode = makeAcctChip(isCashOut ? "CASH OUT" : (tx.toName || "Account"), isCashOut ? "chip-cash" : (tx.status === "BLOCKED" ? "chip-frozen" : ""), isCashOut ? null : tx.to);
       toNode.prepend(arrow);
       tdTo.appendChild(toNode);
 
@@ -903,7 +911,7 @@
       const td = document.createElement("td");
       td.colSpan = 6;
       td.className = "muted-empty";
-      td.textContent = "No verified employers or merchants yet.";
+      td.textContent = "No verified accounts yet.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -944,7 +952,7 @@
       const td = document.createElement("td");
       td.colSpan = 5;
       td.className = "muted-empty";
-      td.textContent = state.counters.redis === "UP" ? "No 24h transfer activity recorded in Redis yet." : "Redis is unavailable right now.";
+      td.textContent = state.counters.redis === "UP" ? "No account activity in the last 24 hours." : "Redis is unavailable right now.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -953,7 +961,7 @@
     for (const a of list) {
       const tr = document.createElement("tr");
       const tdName = document.createElement("td");
-      tdName.appendChild(makeAcctChip(a.name || `#${a.accountId}`, a.receivers >= 4 ? "chip-mule" : ""));
+      tdName.appendChild(makeAcctChip(a.name || "Account", a.receivers >= 4 ? "chip-mule" : "", a.accountId));
 
       const tdOut = document.createElement("td");
       tdOut.className = "num mono";
@@ -987,7 +995,7 @@
       const td = document.createElement("td");
       td.colSpan = 5;
       td.className = "muted-empty";
-      td.textContent = "No activity logged yet.";
+      td.textContent = "Nothing recorded yet.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -1013,7 +1021,7 @@
   function showServices(status) {
     state.modelScores = (status.model && status.model.scores) || {};
     const db = status.database || { accounts: 0, transactions: 0, cases: 0 };
-    el("svc-db").textContent = `Connected · ${db.accounts} accounts · ${db.transactions} tx · ${db.cases} cases`;
+    el("svc-db").textContent = `Connected · ${db.accounts} accounts · ${db.transactions} payments · ${db.cases} cases`;
     el("svc-db-dot").className = "dot dot-live";
 
     const redisState = (status.redis && status.redis.redis) || "DOWN";
@@ -1023,14 +1031,14 @@
       .filter((a) => a.transfersOut > 0)
       .map((a) => `${a.name}: ${a.transfersOut}→${a.receivers}`);
     const rUp = redisState === "UP";
-    el("svc-redis").textContent = rUp ? `UP · ${busiest.length ? busiest.join(" · ") : "no transfers yet"}` : "Down (SQL still decides)";
+    el("svc-redis").textContent = rUp ? `UP · ${busiest.length ? busiest.join(" · ") : "no payments yet"}` : "Down, cases are still caught";
     el("svc-redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
     el("redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
     el("redis-label").textContent = `Redis: ${redisState}`;
 
     const mUp = Boolean(status.model && status.model.up);
     const scoredCount = Object.keys(state.modelScores).length;
-    el("svc-model").textContent = mUp ? `UP · ${scoredCount} tx scored (rule decides)` : "Offline · rule still decides";
+    el("svc-model").textContent = mUp ? `UP · ${scoredCount} payments scored` : "Offline, cases are still caught";
     el("svc-model-dot").className = "dot " + (mUp ? "dot-live" : "dot-idle");
   }
 
@@ -1194,7 +1202,7 @@
       el("allowlist-reason").value = "";
       renderAllowlist();
       renderConsoleTabs();
-      showToast(`Account #${accountId} verified & allowlisted.`, "ok");
+      showToast(`Account ${accountId} is now verified.`, "ok");
       await pollOnce();
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");
@@ -1206,7 +1214,7 @@
   async function removeAllowlist(accountId) {
     try {
       await apiFetch(`/api/allowlist/${accountId}`, { method: "DELETE" });
-      showToast(`Removed #${accountId} from allowlist.`, "ok");
+      showToast(`Account ${accountId} is no longer verified.`, "ok");
       await pollOnce();
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");
@@ -1229,8 +1237,8 @@
   function openDismissModal(caseId) {
     state.pendingModal = { kind: "dismiss", caseId };
     el("release-modal-title").textContent = `Dismiss Case #${caseId} as false alarm?`;
-    el("release-modal-summary").textContent = `Releases EVERY frozen and held account in Case #${caseId} and marks the case CLOSED.`;
-    el("release-confirm").textContent = "Release All";
+    el("release-modal-summary").textContent = `Releases every account in case #${caseId} and closes the case.`;
+    el("release-confirm").textContent = "Release all";
     el("release-modal").classList.remove("hidden");
   }
 
@@ -1246,7 +1254,7 @@
     try {
       if (action.kind === "dismiss") {
         state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/dismiss`, { method: "POST" });
-        showToast(`Case #${action.caseId} dismissed — all accounts released.`, "ok");
+        showToast(`Case #${action.caseId} closed, all accounts released.`, "ok");
       } else {
         state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/release`, {
           method: "POST",
@@ -1270,8 +1278,12 @@
     setBtnLoading("btn-start", true);
     try {
       await apiFetch("/api/simulator/start", { method: "POST" });
-      markStreamActive(6000, "TRAFFIC LIVE");
-      showToast("Normal traffic started.", "ok");
+      markStreamActive(6000, "PAYMENTS RUNNING");
+      // otherwise a selected case hides the new payments
+      state.viewMode = "all";
+      syncViewToggle();
+      renderGraph();
+      showToast("Normal payments started. They run until you press Reset.", "ok");
       await pollOnce();
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");
@@ -1285,13 +1297,30 @@
     try {
       await apiFetch("/api/simulator/scam", { method: "POST" });
       markStreamActive(10000, "TRACING SCAM");
-      showToast("Scam scenario triggered — watching the trail…", "ok");
+      showToast("A scam is running. Watch the graph.", "ok");
       setTimeout(pollOnce, 350);
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");
     } finally {
       setBtnLoading("btn-scam", false);
     }
+  }
+
+  /** Says whose data is on the dashboard: our sample data or an uploaded file. */
+  function renderSource() {
+    if (!state.hasLoadedOnce) return;
+    // accounts from an uploaded file are numbered from 1000
+    const uploaded = state.transactions.some((t) => t.from >= 1000);
+    const source = uploaded ? "SHOWING: YOUR UPLOADED FILE" : "SHOWING: SAMPLE DATA";
+    if (el("data-source").textContent === source) return;
+    el("data-source").textContent = source;
+    el("page-lead").textContent = uploaded
+      ? "These are the payments from your file. MuleTrace froze the suspects it found and held only the scam amount in the other accounts."
+      : "Watch made-up payments as they happen. When an account passes on scam money, MuleTrace freezes it and holds only the scam amount in the other accounts.";
+    // sample payments must not mix with the uploaded ones
+    el("btn-start").classList.toggle("hidden", uploaded);
+    el("btn-scam").classList.toggle("hidden", uploaded);
+    el("btn-reset").textContent = uploaded ? "Back to sample data" : "Reset";
   }
 
   async function handleReset() {
@@ -1301,7 +1330,7 @@
       clearView();
       state.rolloutMode = "AUTO_HOLD";
       syncRolloutUI(false);
-      showToast("Demo data reset (Auto Hold restored).", "ok");
+      showToast("Back to the sample data, in Auto hold mode.", "ok");
       await pollOnce();
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");

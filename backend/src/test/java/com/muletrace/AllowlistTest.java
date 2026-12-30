@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -85,6 +86,12 @@ class AllowlistTest extends BackendTest {
         mvc.perform(delete("/api/allowlist/20")).andExpect(status().isForbidden());
         mvc.perform(get("/api/allowlist")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get("/api/audit")).andExpect(status().isOk());
+        // the panel itself is for security officers only
+        mvc.perform(get("/admin")).andExpect(redirectedUrl("/me"));
+    }
+
+    @Test
+    void aSecurityOfficerCanOpenTheAdminPanel() throws Exception {
         mvc.perform(get("/admin")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
     }

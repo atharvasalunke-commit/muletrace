@@ -1867,3 +1867,9 @@ tr.tx-fresh-alert td:first-child::before {
   .svc-cell { border-right: none; border-bottom: 1px solid var(--color-border); }
   .svc-cell:last-child { border-bottom: none; }
 }
+
+/* the case table is narrow: the account number goes under the name, so the buttons stay in view */
+.case-detail .acct-cell { display: inline-grid; grid-template-columns: auto auto; justify-content: start; column-gap: 8px; }
+.case-detail .acct-chip { grid-row: span 2; align-self: center; }
+.case-detail .acct-cell .mono { font-size: 11px; line-height: 1.2; }
+@media (max-width: 1399px) { .case-detail .bordered-table .mini-bar { display: none; } }

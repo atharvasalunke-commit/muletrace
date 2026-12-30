@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MuleTrace — Results</title>
+<title>Results | MuleTrace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
-<style>
+<style id="look">
   :root {
     --bg: #FAF7F2;
     --surface-1: #FFFFFF;
@@ -178,10 +178,10 @@
     <span class="badge">SIMULATED DATA</span>
   </a>
   <nav class="nav" aria-label="Primary navigation">
-    <a href="/">Live graph</a>
+    <a href="/">Live dashboard</a>
     <a href="/me">My dashboard</a>
-    <a class="active" href="/upload">Upload data</a>
-    <a href="/admin">Admin</a>
+    <a class="active" href="/upload">Upload file</a>
+    <a href="/admin" style="display: none">Admin</a>
     <a href="/logout">Log out</a>
   </nav>
 </header>
@@ -189,24 +189,26 @@
 <main>
   <section class="hero">
     <div>
-      <span class="eyebrow">TRACE RESULTS · SYNTHETIC DATA ONLY</span>
-      <h1>Results.</h1>
+      <span class="eyebrow">MADE-UP DATA ONLY</span>
+      <h1>Results</h1>
       <p class="lead">All data is made up. These results are kept in this browser tab only, not on the server.</p>
     </div>
     <div class="btn-row">
-      <span id="buttons" class="btn-row" hidden><button id="load" class="btn-amber" type="button">Show on dashboard</button>
-        <button id="saveResult" type="button">Download results</button></span>
-      <button class="btn-secondary" type="button" onclick="location.href='/upload'">← Back to upload</button>
+      <span id="buttons" class="btn-row" hidden><button id="load" class="btn-amber" type="button">Show on live dashboard</button>
+        <button id="savePage" type="button">Download as HTML</button>
+        <button id="saveResult" class="btn-secondary" type="button">Download as CSV</button></span>
+      <button class="btn-secondary" type="button" onclick="location.href='/upload'">← Upload another file</button>
     </div>
   </section>
+  <p id="onlyHere" class="hint" hidden>This file has a mule moving money between their own banks. The live dashboard shows one account per person, so these results are shown here only.</p>
   <p id="message" role="alert"></p>
   <div id="cases" class="workspace" hidden>
     <article class="panel">
       <div class="panel-head">
-        <div><h2>Transfer graph</h2><p id="graphNote" class="hint"></p></div>
+        <div><h2>Payment graph</h2><p id="graphNote" class="hint"></p></div>
         <button id="fit" class="btn-secondary" type="button" title="Fit graph to view">⛶ Fit</button>
       </div>
-      <div id="graph" class="graph" aria-label="Transfer graph of the selected case"></div>
+      <div id="graph" class="graph" aria-label="Payment graph of the selected case"></div>
     </article>
     <aside class="panel">
       <div class="panel-head"><div><h2>Cases</h2><p id="found" class="hint"></p></div></div>
@@ -257,7 +259,7 @@
 
   function cards(c) {
     const row = element('div', undefined, 'cards');
-    row.append(card('Scam source', c.stolen, '#B45309'), card('Money held (saved)', c.held, '#067647'),
+    row.append(card('Scam amount', c.stolen, '#B45309'), card('Money held (saved)', c.held, '#067647'),
                card('Withdrawn (lost)', c.lost, '#B42318'));
     return row;
   }
@@ -401,9 +403,9 @@
   }
 
   // made in the browser, so the server keeps no copy
-  function download(name, text) {
+  function download(name, text, type = 'text/csv') {
     const link = element('a');
-    link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    link.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -431,10 +433,57 @@
         element('p', 'Matched by name only. Real banks would need a shared identity number and permission to compare.', 'hint')));
   }
 
+  // the graph of a case as a picture, drawn out of sight; null without the graph library
+  function picture(c) {
+    const box = element('div');
+    box.style.cssText = 'position:fixed;left:-3000px;top:0;width:1000px;height:700px';
+    document.body.append(box);
+    const drawing = draw(box, c);
+    const image = drawing && drawing.png({ full: true, scale: 2, bg: '#FFFFFF' });
+    if (drawing) drawing.destroy();
+    box.remove();
+    return image;
+  }
+
+  // the graph library adds a style of its own, so ours is found by its id
+  // one file that opens without the server or the internet: no scripts, names only ever set as text
+  function report(all) {
+    const page = document.implementation.createHTMLDocument('MuleTrace results');
+    const meta = page.createElement('meta');
+    meta.setAttribute('charset', 'utf-8');
+    const style = page.createElement('style');
+    style.textContent = byId('look').textContent
+        + '.picture { display: block; max-width: 100%; max-height: 620px; margin: 14px auto; }'
+        + '@media print { .result-section { break-inside: avoid; } }';
+    page.head.prepend(meta);
+    page.head.append(style);
+    const main = element('main');
+    main.append(element('span', 'MADE-UP DATA ONLY', 'eyebrow'), element('h1', 'MuleTrace results'),
+        element('p', 'All data is made up. Saved ' + new Date().toLocaleString('en-IN') + '. ' + all.payments
+            + ' payments read, ' + all.blocked + ' blocked after a freeze, ' + all.cases.length
+            + ' scam trail(s) found.', 'hint'));
+    all.cases.forEach((c, i) => {
+      const box = section('Case #' + (i + 1) + ': ' + c.suspect, element('p', c.reasons.join('. ') + '.', 'hint'), cards(c));
+      const image = picture(c);
+      if (image) {
+        const img = element('img', undefined, 'picture');
+        img.src = image;
+        img.alt = 'Payment graph of case #' + (i + 1);
+        box.append(img);
+      }
+      box.append(table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])]));
+      main.append(box);
+    });
+    // the tables below the graph: each bank, the mule's moves, shared people
+    main.append(...[...byId('result').children].map(part => part.cloneNode(true)));
+    page.body.append(main);
+    return '<!DOCTYPE html>\n' + page.documentElement.outerHTML;
+  }
+
   // left here by the upload page
   const saved = JSON.parse(sessionStorage.getItem('muletrace-result') || 'null');
   if (!saved) {
-    byId('message').textContent = 'There are no results yet. Go back to upload and check a file first.';
+    byId('message').textContent = 'There are no results yet. Upload a file first.';
   } else {
     const { csv, data } = saved;
     const banks = 'together' in data;
@@ -443,6 +492,7 @@
     const forDashboard = banks ? data.csv : csv;
     byId('buttons').hidden = false;
     byId('load').hidden = !forDashboard;
+    byId('onlyHere').hidden = !!forDashboard;
     if (banks) showBanks(data);
     else show(data);
 
@@ -458,6 +508,8 @@
       }
     };
 
+    byId('savePage').onclick = () => download('muletrace-results.html', report(all), 'text/html');
+
     byId('saveResult').onclick = () => {
       const rows = [['suspect', 'scam_source', 'held', 'withdrawn', 'why', 'account', 'role', 'account_held']];
       for (const c of all.cases) {
@@ -470,5 +522,6 @@
     };
   }
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

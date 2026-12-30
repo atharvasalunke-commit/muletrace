@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MuleTrace — My Dashboard</title>
+<title>My dashboard | MuleTrace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
@@ -189,10 +189,10 @@
     <span class="badge badge-sim">SIMULATED DATA</span>
   </a>
   <nav class="nav" aria-label="Primary navigation">
-    <a href="/">Live graph</a>
+    <a href="/">Live dashboard</a>
     <a class="active" href="/me">My dashboard</a>
-    <a href="/upload">Upload data</a>
-    <a href="/admin">Admin</a>
+    <a href="/upload">Upload file</a>
+    <a href="/admin" style="display: none">Admin</a>
     <a href="/logout">Log out</a>
   </nav>
 </header>
@@ -200,7 +200,7 @@
 <main>
   <section class="hero">
     <div>
-      <span class="eyebrow">PERSONAL WORKSPACE · AUTO-REFRESH 3S</span>
+      <span class="eyebrow">ONLY YOU SEE THIS PAGE LAYOUT</span>
       <h1 id="title">My dashboard</h1>
       <div class="who-row">
         <span class="badge badge-role" id="role-badge">USER</span>
@@ -208,8 +208,8 @@
       </div>
     </div>
     <div class="hero-actions">
-      <a class="btn btn-secondary" href="/upload">Upload CSV data</a>
-      <a class="btn" href="/">Open Live Graph →</a>
+      <a class="btn btn-secondary" href="/upload">Upload file</a>
+      <a class="btn" href="/">Open live dashboard →</a>
     </div>
   </section>
 
@@ -220,14 +220,14 @@
     <summary>Customize my dashboard</summary>
     <div class="custom-body">
       <div>
-        <span class="field-lbl">Dashboard Title</span>
+        <span class="field-lbl">Dashboard title</span>
         <input id="name" maxlength="80" placeholder="e.g. Morning Fraud Queue">
       </div>
       <div>
-        <span class="field-lbl">Visible Widgets</span>
+        <span class="field-lbl">Panels to show</span>
         <div id="choices"></div>
       </div>
-      <div><button class="btn" id="save" type="button">Save Layout</button></div>
+      <div><button class="btn" id="save" type="button">Save</button></div>
     </div>
   </details>
   <p id="message" role="alert"></p>
@@ -239,7 +239,7 @@
     SUMMARY: 'Summary',
     OPEN_CASES: 'Open cases',
     MY_ACTIVITY: 'My activity',
-    LIVE_ACTIVITY: 'Live activity (Redis)',
+    LIVE_ACTIVITY: 'Account activity',
     MY_RELEASES: 'My releases'
   };
   let mine;
@@ -291,9 +291,9 @@
     const total = key => cases.reduce((sum, c) => sum + Number(c[key] || 0), 0);
     const strip = element('section', undefined, 'kpi-strip');
     const items = [
-      ['Held Now (Saved)', rupees(total('heldAmount')), 'is-safe'],
-      ['Withdrawn (Lost)', rupees(total('withdrawnAmount')), 'is-danger'],
-      ['Total Cases', String(cases.length), 'is-brown'],
+      ['Money held (saved)', rupees(total('heldAmount')), 'is-safe'],
+      ['Withdrawn (lost)', rupees(total('withdrawnAmount')), 'is-danger'],
+      ['Cases', String(cases.length), 'is-brown'],
     ];
     items.forEach(([lbl, val, cls]) => {
       const cell = element('article', undefined, 'kpi-cell ' + cls);
@@ -309,7 +309,7 @@
       return {
         meta: open.length + ' open',
         node: buildTable(['Case', 'Suspect', 'Status', 'Held'],
-          open.map(c => ['#' + c.id, c.suspectName, element('span', 'OPEN', 'badge badge-open'), rupees(c.heldAmount)]))
+          open.map(c => ['#' + c.id, c.suspectName + ' · A/C ' + c.suspectAccountId, element('span', 'OPEN', 'badge badge-open'), rupees(c.heldAmount)]))
       };
     }
     if (widget === 'LIVE_ACTIVITY') {
@@ -318,7 +318,7 @@
       return {
         meta: 'Redis: ' + live.redis,
         node: buildTable(['Account', 'Out', 'Receivers', 'In'],
-          active.map(a => [a.name, String(a.transfersOut), String(a.receivers), String(a.transfersIn)]))
+          active.map(a => [a.name + ' · A/C ' + a.accountId, String(a.transfersOut), String(a.receivers), String(a.transfersIn)]))
       };
     }
     let log = (await call('/api/audit')).filter(e => e.actor === mine.username);
@@ -362,8 +362,8 @@
     byId('title').textContent = mine.title;
     byId('role-badge').textContent = mine.role;
     byId('who').textContent = 'Signed in as ' + mine.username + ' · ' + (mine.role === 'SECURITY'
-      ? 'Full officer controls (release, dismiss, mode, allowlist)'
-      : 'Staff access (view trails, run scams, upload data)');
+      ? 'You can release money, close false alarms, change the mode and verify accounts'
+      : 'You can view cases, run the demo and check files');
     byId('name').value = mine.title;
     byId('choices').replaceChildren(...mine.available.map(w => {
       const label = element('label');
@@ -398,5 +398,6 @@
   call('/api/me/dashboard').then(show);
   setInterval(() => mine && refresh(), 3000);
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

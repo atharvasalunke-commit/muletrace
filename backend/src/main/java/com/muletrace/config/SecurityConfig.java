@@ -49,6 +49,7 @@ public class SecurityConfig {
                         .requestMatchers(OPEN.toArray(String[]::new)).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/cases/*/release", "/api/cases/*/dismiss",
                                 "/api/allowlist").hasRole("SECURITY")
+                        .requestMatchers("/admin").hasRole("SECURITY")
                         .requestMatchers(HttpMethod.PUT, "/api/mode").hasRole("SECURITY")
                         .requestMatchers(HttpMethod.DELETE, "/api/allowlist/*").hasRole("SECURITY")
                         .anyRequest().authenticated())
@@ -99,6 +100,10 @@ public class SecurityConfig {
     }
 
     private static void forbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (request.getRequestURI().equals("/admin")) {
+            response.sendRedirect("/me");
+            return;
+        }
         response.setStatus(HttpStatus.FORBIDDEN.value());
         response.setContentType("application/json");
         String action = request.getRequestURI().endsWith("/release") ? "release a hold" : "change this";
