@@ -1,0 +1,6 @@
+target/
+.git/
+scripts/
+*.md
+*.log
+application-local.properties

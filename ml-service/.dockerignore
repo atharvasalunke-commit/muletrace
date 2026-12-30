@@ -1,0 +1,12 @@
+.venv/
+data/
+tests/
+__pycache__/
+.pytest_cache/
+*.csv
+*.zip
+*.pyc
+train.py
+replay_csv.py
+requirements-train.txt
+README.md
