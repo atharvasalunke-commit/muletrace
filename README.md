@@ -14,4 +14,31 @@ focus is tracing the money and holding only part of a balance.
 - API contracts: [`contracts/`](contracts/README.md)
 - Rules for the two AI agents: [`AGENTS.md`](AGENTS.md)
 
-Status: contracts ready, backend not built yet.
+## Run the backend
+
+Needs Java 25 and Docker. Once, create the database with a password you choose:
+
+```bash
+echo 'DB_PASSWORD=choose-one' > backend/application-local.properties   # git-ignored
+docker run -d --name muletrace-mysql -p 127.0.0.1:3308:3306 \
+  -e MYSQL_ROOT_PASSWORD=choose-another -e MYSQL_DATABASE=muletrace \
+  -e MYSQL_USER=muletrace -e MYSQL_PASSWORD=choose-one mysql:8.4
+# wait about 30 seconds, then create the test database
+docker exec muletrace-mysql mysql -uroot -pchoose-another -e \
+  "CREATE DATABASE muletrace_test; GRANT ALL ON muletrace_test.* TO 'muletrace'@'%'"
+```
+
+Then:
+
+```bash
+docker start muletrace-mysql          # after a reboot
+cd backend
+./mvnw verify                         # tests
+./mvnw spring-boot:run                # http://localhost:8080
+curl -X POST localhost:8080/api/simulator/scam
+curl localhost:8080/api/transactions
+```
+
+The model service is optional for the backend: see `ml-service/README.md`.
+
+Status: transfers, simulator, features and flagging work. Tracing and holds are next.

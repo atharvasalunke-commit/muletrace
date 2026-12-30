@@ -1,3 +1,12 @@
 # Challenges
 
 Real bugs we hit: what broke, why, and how it was fixed.
+
+## The trained model did not flag the demo scam (30 Dec)
+
+- **What broke:** `xgb-1` scored C's four splits 0.638, 0.586, 0.567 and 0.532, all below the
+  0.80 cut-off. An ordinary payment with no money coming in scored 0.690. The design used the
+  rule only when the model was down, so nothing would have been held.
+- **Why:** the model learned from the public IBM dataset, which does not carry over to our
+  pattern. Sanil found that its laundering accounts look like very large business hubs.
+- **Fix:** the rule decides what is flagged. The model is still called and its score logged.

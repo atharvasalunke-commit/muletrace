@@ -73,6 +73,8 @@ Both of us build against this contract, so agree on it in the first hour and don
 ```
 The backend waits 500 ms at most. If the model is slow or down, it uses this rule: 4 or more receivers and at least 60% of the money sent on gives a score of 0.90.
 
+**Changed on 30 Dec:** the rule now always decides, and the model's score is only logged. See `docs/challenges.md`.
+
 ### Dashboard to backend
 
 | Endpoint | What it does |

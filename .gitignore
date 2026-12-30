@@ -25,3 +25,4 @@ ml-service/data/
 
 # The design is kept as docs/design.md
 docs/*.docx
+docs/.~lock*

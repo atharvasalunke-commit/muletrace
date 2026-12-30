@@ -42,8 +42,9 @@ The model service is Python on port 8000. The backend is on port 8080.
 ## Rules that are easy to get wrong
 
 - One worker thread handles all transfers. Commit a transfer before calling the model.
-- Model timeout 500 ms. Backup rule: `fan_out_24h >= 4` and `out_in_ratio_24h >= 0.6`
-  gives 0.90. Flag at 0.80 or more.
+- The rule decides: `fan_out_24h >= 4` and `out_in_ratio_24h >= 0.6` gives 0.90. Flag at 0.80
+  or more. The model is called (500 ms timeout) and its score is only logged. This replaces the
+  "backup rule" wording in the design. Never tell judges the model catches the scam.
 - Spendable money is `balance - held_amount`. A `FROZEN` account cannot send anything.
 - Money out includes withdrawals. `fan_out` and `out_count` count transfers only.
   Ignore `BLOCKED` transactions. Withdrawals are not scored.

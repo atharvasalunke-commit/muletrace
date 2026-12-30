@@ -32,7 +32,11 @@ Normal traffic never uses accounts 1 to 7, so the demo numbers stay exact.
 |---|---|---|
 | POST /score | `score-request.json` | `score-response.json` |
 
-The backend waits 500 ms at most, then uses the backup rule. It flags at `riskScore >= 0.80`.
+The rule decides what is flagged: `fan_out_24h >= 4` and `out_in_ratio_24h >= 0.6` gives 0.90,
+otherwise 0.10, and the backend flags at 0.80 or more. The backend still calls the model, waits
+500 ms at most and only logs its score. So `riskScore` and `reasons` in the backend API come from
+the rule. Agreed on 30 Dec because the trained model did not flag the demo scam
+(`docs/challenges.md`).
 
 ## Backend
 
