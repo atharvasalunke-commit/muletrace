@@ -1,0 +1,171 @@
+{
+  "dataset": "IBM AML HI-Small (HI-Small_Trans.csv)",
+  "cleaning": {
+    "raw_rows": 5078345,
+    "dropped_currency": 3221953,
+    "dropped_tail_after_sep10": 264,
+    "dropped_self_transfer": 187451,
+    "kept_rows": 1668677,
+    "unique_accounts": 161561,
+    "currency_filter": "US Dollar",
+    "last_full_day": "2022/09/10",
+    "laundering_total": 1668,
+    "laundering_rate_pct": 0.1
+  },
+  "split": {
+    "train_rows": 1168122,
+    "train_pos": 1108,
+    "val_rows": 250364,
+    "val_pos": 225,
+    "test_rows": 250191,
+    "test_pos": 335,
+    "scale_pos_weight": 1053.26
+  },
+  "model": {
+    "version": "xgb-1",
+    "best_iteration": 35,
+    "val_pr_auc": 0.0045,
+    "test_pr_auc": 0.0096,
+    "model_size_kb": 225.3
+  },
+  "val_thresholds": [
+    {
+      "threshold": 0.5,
+      "precision": 0.0031,
+      "recall": 0.7822,
+      "f1": 0.0061,
+      "tp": 176,
+      "fp": 57284,
+      "fn": 49,
+      "tn": 192855
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.0047,
+      "recall": 0.32,
+      "f1": 0.0093,
+      "tp": 72,
+      "fp": 15147,
+      "fn": 153,
+      "tn": 234992
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.0054,
+      "recall": 0.2578,
+      "f1": 0.0107,
+      "tp": 58,
+      "fp": 10601,
+      "fn": 167,
+      "tn": 239538
+    },
+    {
+      "threshold": 0.9,
+      "precision": 0.008,
+      "recall": 0.1156,
+      "f1": 0.0149,
+      "tp": 26,
+      "fp": 3235,
+      "fn": 199,
+      "tn": 246904
+    },
+    {
+      "threshold": 0.95,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "tp": 0,
+      "fp": 8,
+      "fn": 225,
+      "tn": 250131
+    }
+  ],
+  "test_thresholds": [
+    {
+      "threshold": 0.5,
+      "precision": 0.0042,
+      "recall": 0.806,
+      "f1": 0.0083,
+      "tp": 270,
+      "fp": 64278,
+      "fn": 65,
+      "tn": 185578
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.0074,
+      "recall": 0.5224,
+      "f1": 0.0146,
+      "tp": 175,
+      "fp": 23506,
+      "fn": 160,
+      "tn": 226350
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.0081,
+      "recall": 0.4299,
+      "f1": 0.0158,
+      "tp": 144,
+      "fp": 17725,
+      "fn": 191,
+      "tn": 232131
+    },
+    {
+      "threshold": 0.9,
+      "precision": 0.0141,
+      "recall": 0.2269,
+      "f1": 0.0265,
+      "tp": 76,
+      "fp": 5315,
+      "fn": 259,
+      "tn": 244541
+    },
+    {
+      "threshold": 0.95,
+      "precision": 0.027,
+      "recall": 0.003,
+      "f1": 0.0054,
+      "tp": 1,
+      "fp": 36,
+      "fn": 334,
+      "tn": 249820
+    }
+  ],
+  "demo_check": {
+    "demo: C's fourth transfer": {
+      "features": {
+        "out_in_ratio_24h": 0.64,
+        "amount_in_ratio_24h": 0.16,
+        "fan_out_24h": 4,
+        "fan_in_24h": 1,
+        "out_count_24h": 4,
+        "receiver_fan_in_24h": 1
+      },
+      "riskScore": 0.532,
+      "reasons": [
+        "Paid 4 different accounts in 24 hours",
+        "This transfer is 16% of money received in 24 hours"
+      ],
+      "modelVersion": "xgb-1",
+      "flagged_at_0_80": false
+    },
+    "demo: C's first transfer ignores later ones": {
+      "features": {
+        "out_in_ratio_24h": 0.16,
+        "amount_in_ratio_24h": 0.16,
+        "fan_out_24h": 1,
+        "fan_in_24h": 1,
+        "out_count_24h": 1,
+        "receiver_fan_in_24h": 1
+      },
+      "riskScore": 0.638,
+      "reasons": [
+        "Made 1 outgoing transfers in 24 hours",
+        "Sent out 16% of the money received in 24 hours"
+      ],
+      "modelVersion": "xgb-1",
+      "flagged_at_0_80": false
+    }
+  }
+}

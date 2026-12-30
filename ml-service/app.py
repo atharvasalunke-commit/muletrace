@@ -1,17 +1,18 @@
-"""FastAPI risk scoring service (Stage 1 stub using the agreed rule).
+"""FastAPI risk scoring service.
 
 Contract: POST /score on port 8000.
-Stage 2 replaces `stub_score` with the trained XGBoost model + SHAP reasons.
+Uses the trained XGBoost model (`ml-service/model/xgb_model.json`) with native
+TreeSHAP reasons when available, and falls back to the agreed backup rule when
+no model file is present (e.g. in CI).
 """
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="MuleTrace ML Service")
+from scorer import MuleScorer
 
-MODEL_VERSION = "rule-stub-1"
-FLAG_FAN_OUT = 4
-FLAG_OUT_IN_RATIO = 0.6
+app = FastAPI(title="MuleTrace ML Service")
+scorer = MuleScorer()
 
 
 class Features(BaseModel):
@@ -35,26 +36,12 @@ class ScoreResponse(BaseModel):
     modelVersion: str
 
 
-def stub_score(features: Features) -> tuple[float, list[str]]:
-    """Temporary scorer implementing the backup rule from docs/design.md."""
-    if features.fan_out_24h >= FLAG_FAN_OUT and features.out_in_ratio_24h >= FLAG_OUT_IN_RATIO:
-        pct = round(features.out_in_ratio_24h * 100)
-        return (
-            0.90,
-            [
-                f"Sent out {pct}% of the money received in 24 hours",
-                f"Paid {features.fan_out_24h} different accounts in 24 hours",
-            ],
-        )
-    return 0.10, []
-
-
 @app.post("/score", response_model=ScoreResponse)
 def score_transaction(request: ScoreRequest) -> ScoreResponse:
-    risk_score, reasons = stub_score(request.features)
+    risk_score, reasons, model_version = scorer.score(request.features.model_dump())
     return ScoreResponse(
         transactionId=request.transactionId,
         riskScore=risk_score,
         reasons=reasons,
-        modelVersion=MODEL_VERSION,
+        modelVersion=model_version,
     )
