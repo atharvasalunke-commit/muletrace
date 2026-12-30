@@ -268,6 +268,7 @@
           <button class="filter-tab active" data-tab="transfers" type="button" role="tab">Live Transfers <span class="tab-count" id="cnt-tx">0</span></button>
           <button class="filter-tab" data-tab="approvals" type="button" role="tab">Maker-Checker Approvals <span class="tab-count" id="cnt-approvals">0</span></button>
           <button class="filter-tab" data-tab="allowlist" type="button" role="tab">Allowlist <span class="tab-count" id="cnt-allowlist">0</span></button>
+          <button class="filter-tab" data-tab="import" type="button" role="tab">Import CSV / LLM</button>
           <button class="filter-tab" data-tab="audit" type="button" role="tab">Audit Log <span class="tab-count" id="cnt-audit">0</span></button>
         </div>
         <p class="panel-sub" id="console-sub">0 transactions loaded · newest first</p>
@@ -334,6 +335,40 @@
               <tr><td colspan="5" class="muted-empty">No allowlisted employers or merchants yet.</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div id="tab-import" class="hidden import-pane">
+        <div class="import-grid">
+          <div class="import-col">
+            <div class="import-head">
+              <span class="section-cap inline-cap">1. Describe scenario or paste / upload CSV</span>
+              <div class="act-pair">
+                <button class="btn btn-secondary btn-sm" id="btn-import-sample" type="button">Load Sample</button>
+                <label class="btn btn-secondary btn-sm file-btn">
+                  Upload .csv
+                  <input id="import-file" type="file" accept=".csv,.txt" hidden />
+                </label>
+              </div>
+            </div>
+            <textarea id="import-input" rows="6" placeholder="Plain English (e.g. Victim sends ₹50,000 to C. C sends 8k each to M1, M2, M3, M4. M1 withdraws 8000.) OR raw CSV (id,from_id,to_id,amount,type)"></textarea>
+            <div class="import-actions">
+              <button class="btn btn-confirm btn-sm" id="btn-import-parse" type="button">Convert to CSV (LLM)</button>
+              <span class="badge badge-sim hidden" id="import-source-badge"></span>
+            </div>
+            <p class="import-warnings hidden" id="import-warnings"></p>
+          </div>
+          <div class="import-col">
+            <div class="import-head">
+              <span class="section-cap inline-cap">2. Normalized CSV (id,from_id,to_id,amount,type)</span>
+              <div class="act-pair">
+                <button class="btn btn-secondary btn-sm" id="btn-import-download" type="button" disabled>Download CSV</button>
+                <button class="btn btn-danger btn-sm" id="btn-import-stream" type="button" disabled>Stream Live</button>
+              </div>
+            </div>
+            <textarea id="import-output" rows="6" readonly placeholder="id,from_id,to_id,amount,type&#10;tx1,1,2,50000,TRANSFER"></textarea>
+            <p class="ops-hint" id="import-status">Convert text above to preview normalized transfers before streaming live.</p>
+          </div>
         </div>
       </div>
 

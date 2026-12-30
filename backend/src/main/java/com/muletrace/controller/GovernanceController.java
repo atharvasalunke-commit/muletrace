@@ -2,6 +2,8 @@ package com.muletrace.controller;
 
 import com.muletrace.config.SecurityConfig;
 import com.muletrace.dto.AllowlistRequest;
+import com.muletrace.dto.CsvParseRequest;
+import com.muletrace.dto.CsvParseResponse;
 import com.muletrace.dto.RolloutModeRequest;
 import com.muletrace.entity.AllowlistedAccount;
 import com.muletrace.entity.AuditLog;
@@ -9,6 +11,7 @@ import com.muletrace.entity.ReleaseApprovalRequest;
 import com.muletrace.repository.ReleaseApprovalRequestRepository;
 import com.muletrace.service.AllowlistService;
 import com.muletrace.service.AuditLogService;
+import com.muletrace.service.CsvLlmService;
 import com.muletrace.service.RedisCounterService;
 import com.muletrace.service.SettingsService;
 import jakarta.validation.Valid;
@@ -35,14 +38,17 @@ public class GovernanceController {
     private final AuditLogService audit;
     private final ReleaseApprovalRequestRepository releaseRequests;
     private final RedisCounterService redisCounters;
+    private final CsvLlmService csvLlm;
 
     public GovernanceController(SettingsService settings, AllowlistService allowlist, AuditLogService audit,
-            ReleaseApprovalRequestRepository releaseRequests, RedisCounterService redisCounters) {
+            ReleaseApprovalRequestRepository releaseRequests, RedisCounterService redisCounters,
+            CsvLlmService csvLlm) {
         this.settings = settings;
         this.allowlist = allowlist;
         this.audit = audit;
         this.releaseRequests = releaseRequests;
         this.redisCounters = redisCounters;
+        this.csvLlm = csvLlm;
     }
 
     @GetMapping("/auth/me")
@@ -92,6 +98,14 @@ public class GovernanceController {
     @GetMapping("/accounts/{id}/redis-metrics")
     public Map<String, Object> redisMetrics(@PathVariable long id) {
         return redisCounters.metrics(id);
+    }
+
+    @PostMapping("/import/parse")
+    public CsvParseResponse parseImport(@Valid @RequestBody CsvParseRequest request) {
+        CsvParseResponse result = csvLlm.parse(request.text());
+        audit.record("CSV_PARSED", SecurityConfig.currentActor(), null, null,
+                "Parsed " + result.transfers().size() + " transfer(s) via " + result.source());
+        return result;
     }
 
     @GetMapping("/system/status")

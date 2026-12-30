@@ -73,8 +73,8 @@ public class SecurityConfig {
                         // Co-pilot hold approval
                         .requestMatchers(HttpMethod.POST, "/api/cases/*/approve-hold")
                         .hasAnyRole("MAKER", "CHECKER", "ADMIN")
-                        // Allowlist management
-                        .requestMatchers(HttpMethod.POST, "/api/allowlist").hasAnyRole("MAKER", "CHECKER", "ADMIN")
+                        // Allowlist & LLM CSV import
+                        .requestMatchers(HttpMethod.POST, "/api/allowlist", "/api/import/parse").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/allowlist/*").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                         // Rollout mode changes require CHECKER or ADMIN
                         .requestMatchers(HttpMethod.PUT, "/api/settings/rollout-mode")

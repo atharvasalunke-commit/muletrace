@@ -36,6 +36,8 @@
     toastTimer: null,
     layoutSig: "",
     pendingRelease: null,
+    parsedTransfers: [],
+    parsedCsv: "",
   };
 
   const el = (id) => document.getElementById(id);
@@ -639,7 +641,7 @@
     document.querySelectorAll(".console-tabs .filter-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === state.consoleTab);
     });
-    ["transfers", "approvals", "allowlist", "audit"].forEach((name) => {
+    ["transfers", "approvals", "allowlist", "import", "audit"].forEach((name) => {
       el("tab-" + name).classList.toggle("hidden", state.consoleTab !== name);
     });
 
@@ -647,6 +649,7 @@
       transfers: `${state.transactions.length} transactions loaded · newest first`,
       approvals: `${pendingCount} pending Maker-Checker requests`,
       allowlist: `${state.allowlist.length} verified employers/merchants skipped on salary day`,
+      import: "Convert plain English or messy CSV via Gemini LLM into live transfers",
       audit: `Immutable MySQL append-only trail · ${state.auditLogs.length} recent events`,
     };
     el("console-sub").textContent = subs[state.consoleTab] || "";
@@ -1043,6 +1046,85 @@
     }
   }
 
+  async function parseImportText() {
+    const text = el("import-input").value.trim();
+    if (!text) {
+      showToast("Paste a CSV or plain-English scenario first.", "error");
+      return;
+    }
+    const btn = el("btn-import-parse");
+    btn.disabled = true;
+    try {
+      const res = await apiFetch("/api/import/parse", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      });
+      state.parsedCsv = res.csv || "";
+      state.parsedTransfers = Array.isArray(res.transfers) ? res.transfers : [];
+      el("import-output").value = state.parsedCsv;
+      const srcBadge = el("import-source-badge");
+      srcBadge.textContent = res.source || "parser";
+      srcBadge.classList.remove("hidden");
+
+      const warnEl = el("import-warnings");
+      if (res.warnings && res.warnings.length > 0) {
+        warnEl.textContent = res.warnings.join(" · ");
+        warnEl.classList.remove("hidden");
+      } else {
+        warnEl.classList.add("hidden");
+      }
+      const ready = state.parsedTransfers.length > 0;
+      el("btn-import-download").disabled = !ready;
+      el("btn-import-stream").disabled = !ready;
+      el("import-status").textContent = ready
+        ? `Ready: ${state.parsedTransfers.length} valid transfer(s) parsed.`
+        : "No valid transfer rows found — check account names/IDs (1–31) and amounts.";
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function downloadParsedCsv() {
+    if (!state.parsedCsv) return;
+    const blob = new Blob([state.parsedCsv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "muletrace-transfers.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function streamParsedTransfers() {
+    if (!state.parsedTransfers.length) return;
+    const btn = el("btn-import-stream");
+    btn.disabled = true;
+    const batchId = Date.now();
+    try {
+      for (let i = 0; i < state.parsedTransfers.length; i++) {
+        const tx = state.parsedTransfers[i];
+        el("import-status").textContent = `Streaming ${i + 1} / ${state.parsedTransfers.length}…`;
+        await apiFetch("/api/transfers", {
+          method: "POST",
+          headers: { "Idempotency-Key": `import-${batchId}-${i + 1}` },
+          body: JSON.stringify(tx),
+        });
+        await pollOnce();
+        if (i + 1 < state.parsedTransfers.length) {
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
+      el("import-status").textContent = `Streamed ${state.parsedTransfers.length} transfer(s) live into MuleTrace!`;
+      showToast(`Streamed ${state.parsedTransfers.length} transfer(s) live.`, "ok");
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      btn.disabled = state.parsedTransfers.length === 0;
+    }
+  }
+
   async function handleStart() {
     try {
       await apiFetch("/api/simulator/start", { method: "POST" });
@@ -1120,6 +1202,19 @@
     el("btn-report").addEventListener("click", handleReport);
     el("btn-approve-hold").addEventListener("click", approveHold);
     el("allowlist-form").addEventListener("submit", addAllowlist);
+    el("btn-import-sample").addEventListener("click", () => {
+      el("import-input").value = "Victim sends ₹50,000 to C. C sends 8k each to M1, M2, M3, M4. M1 withdraws 8000. C sends 8000 to M5.";
+    });
+    el("import-file").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { el("import-input").value = String(reader.result || ""); };
+      reader.readAsText(file);
+    });
+    el("btn-import-parse").addEventListener("click", parseImportText);
+    el("btn-import-download").addEventListener("click", downloadParsedCsv);
+    el("btn-import-stream").addEventListener("click", streamParsedTransfers);
 
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => setRolloutMode(btn.dataset.mode));
