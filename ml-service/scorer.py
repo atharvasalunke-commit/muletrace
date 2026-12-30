@@ -5,6 +5,7 @@ contributions without extra runtime dependencies or Python-version friction.
 """
 
 from pathlib import Path
+import os
 from typing import Any
 
 import numpy as np
@@ -54,10 +55,11 @@ def stub_score(features: dict[str, Any]) -> tuple[float, list[str], str]:
 class MuleScorer:
     """Loads an XGBoost model if present; otherwise falls back to `stub_score`."""
 
-    def __init__(self, model_path: Path = DEFAULT_MODEL_PATH) -> None:
+    def __init__(self, model_path: Path = DEFAULT_MODEL_PATH, mode: str | None = None) -> None:
         self.model_path = Path(model_path)
+        self.mode = (mode if mode is not None else os.getenv("MULETRACE_MODE", "xgb")).strip().lower()
         self.booster: xgb.Booster | None = None
-        if self.model_path.exists():
+        if self.mode != "rule" and self.model_path.exists():
             booster = xgb.Booster()
             booster.load_model(str(self.model_path))
             self.booster = booster

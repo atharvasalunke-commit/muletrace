@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MuleTrace — Live Scam Trail Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">M</div>
+      <div>
+        <div class="brand-row">
+          <h1>MuleTrace</h1>
+          <span class="badge badge-sim">SIMULATED DATA</span>
+        </div>
+        <p class="subtitle">Trace scam money across mule accounts and hold only what is tainted</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="poll-pill" id="poll-status" title="Polls backend every 2 seconds">
+        <span class="dot dot-idle" id="poll-dot"></span>
+        <span id="poll-label">Connecting…</span>
+      </div>
+      <button class="btn btn-secondary" id="btn-start" type="button">Start Traffic</button>
+      <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
+      <button class="btn btn-ghost" id="btn-reset" type="button">Reset</button>
+    </div>
+  </header>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <main class="shell">
+    <section class="kpis" aria-label="Case totals">
+      <article class="kpi-card">
+        <span class="kpi-label">Scam Source</span>
+        <strong class="kpi-value" id="kpi-source">₹0</strong>
+        <span class="kpi-sub" id="kpi-source-sub">No active case</span>
+      </article>
+      <article class="kpi-card kpi-held">
+        <span class="kpi-label">Money Held (Saved)</span>
+        <strong class="kpi-value" id="kpi-held">₹0</strong>
+        <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
+      </article>
+      <article class="kpi-card kpi-lost">
+        <span class="kpi-label">Withdrawn (Lost)</span>
+        <strong class="kpi-value" id="kpi-withdrawn">₹0</strong>
+        <span class="kpi-sub" id="kpi-check-sub">Check: source = held + withdrawn</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Flagged Cases</span>
+        <strong class="kpi-value" id="kpi-cases">0</strong>
+        <span class="kpi-sub" id="kpi-risk-sub">Alert threshold: 0.80</span>
+      </article>
+    </section>
+
+    <section class="workspace">
+      <article class="panel graph-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Live Transfer Graph</h2>
+            <p class="panel-sub" id="graph-sub">Waiting for transfers…</p>
+          </div>
+          <div class="graph-actions">
+            <button class="btn btn-chip active" id="btn-view-all" type="button">All Traffic</button>
+            <button class="btn btn-chip" id="btn-view-case" type="button">Selected Case</button>
+            <button class="btn btn-chip" id="btn-fit" type="button">Fit</button>
+          </div>
+        </div>
+
+        <div class="graph-stage">
+          <div id="cy" aria-label="Transfer network graph"></div>
+          <div class="graph-empty" id="graph-empty">
+            <p>Press <strong>Start Traffic</strong> to calm the graph, or <strong>Run Scam</strong> to watch a mule trail unfold.</p>
+          </div>
+        </div>
+
+        <div class="legend">
+          <span class="legend-item"><i class="swatch sw-victim"></i>Victim</span>
+          <span class="legend-item"><i class="swatch sw-suspect"></i>Suspect (Frozen)</span>
+          <span class="legend-item"><i class="swatch sw-mule-held"></i>Mule (Held)</span>
+          <span class="legend-item"><i class="swatch sw-mule-clear"></i>Mule (₹0 Held)</span>
+          <span class="legend-item"><i class="swatch sw-cash"></i>Cash Out</span>
+          <span class="legend-item"><i class="line-swatch ln-blocked"></i>Blocked</span>
+        </div>
+      </article>
+
+      <aside class="panel case-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Case Details</h2>
+            <p class="panel-sub">Click a case to inspect its trail and holds</p>
+          </div>
+        </div>
+
+        <div class="cases-list" id="cases-list">
+          <p class="muted-empty">No flagged cases yet — traffic looks calm.</p>
+        </div>
+
+        <div class="case-detail hidden" id="case-detail">
+          <div class="case-detail-head">
+            <div>
+              <div class="case-title-row">
+                <h3 id="case-title">Case #—</h3>
+                <span class="badge" id="case-status-badge">OPEN</span>
+              </div>
+              <p class="conservation" id="case-conservation"></p>
+            </div>
+            <div class="risk-pill" id="case-risk-pill">
+              <span class="risk-label">Risk</span>
+              <strong id="case-risk-val">—</strong>
+            </div>
+          </div>
+
+          <div class="subsection">
+            <h4>Why it was flagged</h4>
+            <ul class="reason-list" id="case-reasons"></ul>
+          </div>
+
+          <div class="subsection">
+            <h4>Accounts on the trail</h4>
+            <div class="table-wrap">
+              <table class="mini-table">
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th class="num">Held</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="case-accounts-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subsection report-box">
+            <div class="report-head">
+              <h4>Case Report</h4>
+              <button class="btn btn-chip" id="btn-report" type="button">Generate Report</button>
+            </div>
+            <p class="report-text hidden" id="case-report-text"></p>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="panel feed-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Live Transfers</h2>
+          <p class="panel-sub" id="feed-sub">0 transactions loaded</p>
+        </div>
+      </div>
+      <div class="table-wrap feed-wrap">
+        <table class="mini-table feed-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Time (UTC)</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Type</th>
+              <th class="num">Amount</th>
+              <th>Status</th>
+              <th class="num">Score</th>
+            </tr>
+          </thead>
+          <tbody id="feed-body">
+            <tr><td colspan="8" class="muted-empty">No transactions yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

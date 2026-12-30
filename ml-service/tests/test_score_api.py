@@ -73,6 +73,23 @@ def test_stub_fallback_when_model_file_missing(tmp_path: Path) -> None:
     assert ver_low == STUB_VERSION
 
 
+def test_rule_mode_flags_demo_even_when_model_exists() -> None:
+    rule_scorer = MuleScorer(mode="rule")
+    assert not rule_scorer.is_model_loaded
+    high_risk = {
+        "out_in_ratio_24h": 0.64,
+        "amount_in_ratio_24h": 0.16,
+        "fan_out_24h": 4,
+        "fan_in_24h": 1,
+        "out_count_24h": 4,
+        "receiver_fan_in_24h": 1,
+    }
+    prob, reasons, version = rule_scorer.score(high_risk)
+    assert prob == 0.90
+    assert version == STUB_VERSION
+    assert len(reasons) == 2
+
+
 def test_rolling_tracker_matches_contract_features() -> None:
     """Guarantees train.py uses the exact same feature formulas as features.py."""
     data = json.loads(FEATURE_CASES_PATH.read_text(encoding="utf-8"))
