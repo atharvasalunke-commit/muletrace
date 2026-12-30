@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuleTrace — Results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+<style>
+  :root {
+    --bg: #FAF7F2;
+    --surface-1: #FFFFFF;
+    --surface-2: #F2ECE1;
+    --surface-hover: #EAE2D3;
+    --border: #DED4C3;
+    --border-strong: #C9BCAA;
+    --text: #1C1917;
+    --text-secondary: #575049;
+    --text-muted: #7A7065;
+    --brown: #3E2723;
+    --brown-deep: #2A1916;
+    --accent: #B45309;
+    --accent-deep: #92400E;
+    --accent-wash: rgba(180, 83, 9, 0.085);
+    --accent-line: rgba(180, 83, 9, 0.36);
+    --safe: #067647;
+    --danger: #B42318;
+    --display: "Bricolage Grotesque", sans-serif;
+    --body: "Manrope", sans-serif;
+    --mono: "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); font: 14px/1.45 var(--body);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(620px circle at 84% 12%, rgba(180, 83, 9, 0.07), transparent 65%),
+      radial-gradient(rgba(122, 112, 101, 0.22) 1px, transparent 1px);
+    background-size: auto, 24px 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 30; min-height: 64px; padding: 8px 24px;
+    background: rgba(242, 236, 225, 0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center;
+    font: 800 16px var(--display); color: #FFFDF9; background: var(--brown); border: 1px solid var(--brown-deep);
+  }
+  .brand-title { font: 800 20px var(--display); letter-spacing: -0.03em; color: var(--brown); }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 3px;
+    font: 600 11px/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+    background: var(--accent-wash); border: 1px solid var(--accent-line); color: var(--accent-deep);
+  }
+  .nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav a {
+    display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 4px;
+    font-size: 13px; font-weight: 600; color: var(--text-secondary); text-decoration: none;
+    border: 1px solid transparent; transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .nav a:hover { background: var(--surface-hover); color: var(--text); }
+  .nav a.active { background: var(--surface-1); border-color: var(--border-strong); color: var(--brown); font-weight: 700; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+  .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding-top: 8px; }
+  .eyebrow { display: block; font: 600 12px var(--mono); letter-spacing: 0.08em; color: var(--accent-deep); margin-bottom: 6px; }
+  h1 { margin: 0; font: 800 clamp(32px, 4vw, 48px)/1.0 var(--display); letter-spacing: -0.035em; }
+  .lead { margin: 8px 0 0; max-width: 680px; color: var(--text-secondary); font-weight: 300; font-size: 15px; }
+
+  .workflow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+  .panel-head {
+    padding: 14px 20px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .panel-head h2 { margin: 0; font: 800 18px var(--display); letter-spacing: -0.02em; color: var(--brown); }
+  .step-tag { font: 700 11px var(--mono); letter-spacing: 0.06em; color: var(--accent-deep); }
+  .panel-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .controls-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 120px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+
+  input, select, textarea {
+    font: inherit; padding: 8px 10px; border-radius: 4px;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface-1); }
+  textarea { width: 100%; resize: vertical; font: 12.5px/1.5 var(--mono); flex: 1; min-height: 210px; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    cursor: pointer; padding: 9px 15px; border-radius: 4px; font: 700 13px var(--body);
+    background: var(--brown); border: 1px solid var(--brown-deep); color: #FFFDF9;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent-deep); }
+  button:disabled { opacity: 0.45; cursor: wait; }
+  button.btn-secondary { background: var(--surface-1); border-color: var(--border-strong); color: var(--text); }
+  button.btn-secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--text-muted); color: var(--text); }
+  button.btn-amber { background: var(--accent); border-color: var(--accent-deep); color: #FFFDF9; }
+  button.btn-amber:hover:not(:disabled) { background: var(--accent-deep); }
+  .hint { margin: 0; font-size: 12.5px; color: var(--text-secondary); font-weight: 300; }
+  #message { margin: 0; color: var(--danger); font-weight: 600; font-size: 13px; }
+  #message:empty { display: none; }
+
+  #result { display: flex; flex-direction: column; gap: 16px; }
+  #result:empty { display: none; }
+  .result-section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 4px; padding: 20px; }
+  .result-section h2 { margin: 0 0 6px; font: 800 22px var(--display); color: var(--brown); }
+  .cards {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--border-strong); border-radius: 4px; overflow: hidden; margin: 14px 0;
+  }
+  .card { padding: 16px 20px; background: var(--surface-1); border-top: 3px solid; border-right: 1px solid var(--border); }
+  .card:last-child { border-right: none; }
+  .card small { display: block; color: var(--text-muted); font-size: 11.5px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; }
+  .card b { font: 800 30px var(--display); font-variant-numeric: tabular-nums; }
+  .graph {
+    height: 400px; margin: 14px 0; border-radius: 4px; border: 1px solid var(--border);
+    background-color: var(--bg); background-image: radial-gradient(rgba(122,112,101,.24) 1px, transparent 1px); background-size: 24px 24px;
+  }
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 2px solid var(--border-strong); }
+  tbody tr:nth-child(even) { background: rgba(242,236,225,.34); }
+  tbody tr:last-child td { border-bottom: none; }
+
+  @media (max-width: 960px) {
+    .workflow-grid, .cards { grid-template-columns: 1fr; }
+    .card { border-right: none; border-bottom: 1px solid var(--border); }
+    .card:last-child { border-bottom: none; }
+  }
+  [hidden] { display: none !important; }
+  .scenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .choice {
+    display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; font-weight: 600;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .choice:hover { background: var(--surface-hover); }
+  .choice:has(input:checked) { background: var(--accent-wash); border-color: var(--accent-line); }
+  .choice:focus-within { border-color: var(--accent); }
+  .choice input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+  .choice .badge { margin-left: auto; white-space: nowrap; }
+  select:disabled { opacity: 0.5; }
+  @media (max-width: 960px) { .scenarios { grid-template-columns: 1fr; } }
+  /* one case at a time: graph on the left, the list of cases beside it, as on the live dashboard */
+  .workspace { display: grid; grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr); gap: 20px; align-items: stretch; }
+  .workspace .graph { flex: 1; min-height: 520px; margin: 0; border: 0; border-radius: 0; }
+  .workspace .cards { margin: 0; }
+  .workspace .card { padding: 12px 14px; }
+  .workspace .card b { font-size: 22px; }
+  .panel h3 { margin: 6px 0 0; font: 800 20px var(--display); color: var(--brown); }
+  .case-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; }
+  button.case-item {
+    width: 100%; flex-shrink: 0; text-align: left; padding: 12px 16px; color: var(--text); font: 14px var(--body);
+    background: var(--bg); border: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  button.case-item:hover { background: var(--surface-2); border-color: var(--border); }
+  button.case-item.selected { background: var(--accent-wash); border-color: var(--accent); }
+  .case-item b { display: block; font: 700 15px var(--display); }
+  .case-item small { font: 12px var(--mono); color: var(--text-secondary); }
+  .case-item .amt { font: 700 13px var(--mono); color: var(--safe); white-space: nowrap; }
+  @media (max-width: 960px) { .workspace { grid-template-columns: minmax(0, 1fr); } .workspace .graph { flex: none; height: 420px; min-height: 0; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <span class="brand-mark">M</span>
+    <span class="brand-title">MuleTrace</span>
+    <span class="badge">SIMULATED DATA</span>
+  </a>
+  <nav class="nav" aria-label="Primary navigation">
+    <a href="/">Live graph</a>
+    <a href="/me">My dashboard</a>
+    <a class="active" href="/upload">Upload data</a>
+    <a href="/admin">Admin</a>
+    <a href="/logout">Log out</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <span class="eyebrow">TRACE RESULTS · SYNTHETIC DATA ONLY</span>
+      <h1>Results.</h1>
+      <p class="lead">All data is made up. These results are kept in this browser tab only, not on the server.</p>
+    </div>
+    <div class="btn-row">
+      <span id="buttons" class="btn-row" hidden><button id="load" class="btn-amber" type="button">Show on dashboard</button>
+        <button id="saveResult" type="button">Download results</button></span>
+      <button class="btn-secondary" type="button" onclick="location.href='/upload'">← Back to upload</button>
+    </div>
+  </section>
+  <p id="message" role="alert"></p>
+  <div id="cases" class="workspace" hidden>
+    <article class="panel">
+      <div class="panel-head">
+        <div><h2>Transfer graph</h2><p id="graphNote" class="hint"></p></div>
+        <button id="fit" class="btn-secondary" type="button" title="Fit graph to view">⛶ Fit</button>
+      </div>
+      <div id="graph" class="graph" aria-label="Transfer graph of the selected case"></div>
+    </article>
+    <aside class="panel">
+      <div class="panel-head"><div><h2>Cases</h2><p id="found" class="hint"></p></div></div>
+      <div class="panel-body">
+        <div id="caseList" class="case-list"></div>
+        <h3 id="caseTitle"></h3>
+        <p id="caseWhy" class="hint"></p>
+        <div id="caseDetail"></div>
+      </div>
+    </aside>
+  </div>
+  <div id="result"></div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+
+  // textContent only: names come from the uploaded file
+  function element(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function table(rows) {
+    const t = element('table');
+    const thead = element('thead');
+    const tbody = element('tbody');
+    rows.forEach((cells, i) => {
+      const tr = element('tr');
+      cells.forEach(c => tr.append(element(i ? 'td' : 'th', c)));
+      (i ? tbody : thead).append(tr);
+    });
+    t.append(thead, tbody);
+    return t;
+  }
+
+  const money = n => n.toLocaleString('en-IN');
+
+  function card(label, value, colour) {
+    const box = element('div', undefined, 'card');
+    box.style.borderTopColor = colour;
+    const val = element('b', money(value));
+    val.style.color = colour === '#B45309' ? '#1C1917' : colour;
+    box.append(element('small', label), val);
+    return box;
+  }
+
+  function cards(c) {
+    const row = element('div', undefined, 'cards');
+    row.append(card('Scam source', c.stolen, '#B45309'), card('Money held (saved)', c.held, '#067647'),
+               card('Withdrawn (lost)', c.lost, '#B42318'));
+    return row;
+  }
+
+  function draw(container, c) {
+    if (!window.cytoscape) {
+      container.textContent = 'The graph needs an internet connection.';
+      return null;
+    }
+    // one circle for each account, so a person with accounts at two banks has two
+    const person = new Map(c.accounts.map(a => [a.name, a]));
+    const spots = new Map();
+    const spot = (name, bank) => {
+      const key = JSON.stringify([name, bank || '']);
+      if (!spots.has(key)) spots.set(key, { id: 'a' + spots.size, name, bank, left: 0, group: key });
+      return spots.get(key);
+    };
+    const edges = new Map();
+    let cash = false;
+    for (const m of c.moves) {
+      const from = spot(m.from, m.bank);
+      const to = m.to === null ? null : spot(m.to, m.toBank);
+      if (!to) cash = true;
+      if (!m.blocked) {
+        from.left -= m.amount;
+        if (to) to.left += m.amount;
+      }
+      if (to && m.from === m.to) {
+        const old = to.group;
+        for (const s of spots.values()) if (s.group === old) s.group = from.group;
+      }
+      const key = from.id + '|' + (to ? to.id : 'cash') + '|' + m.blocked;
+      const edge = edges.get(key) || { source: from.id, target: to ? to.id : 'cash', total: 0, blocked: !!m.blocked };
+      edge.total += m.amount;
+      edges.set(key, edge);
+    }
+    const links = [...edges.values()].map(e => ({ data: { source: e.source, target: e.target,
+        label: (e.blocked ? 'BLOCKED ' : '') + money(e.total) }, classes: e.blocked ? 'blocked' : '' }));
+    const nodes = [];
+    for (const [name] of new Map([...spots.values()].map(s => [s.name, 1]))) {
+      const own = [...spots.values()].filter(s => s.name === name);
+      const a = person.get(name) || { role: 'OTHER', held: 0 };
+      // what is left in each account, when that adds up to what is held; otherwise the total, once
+      const exact = own.every(s => s.left >= 0) && Math.abs(own.reduce((n, s) => n + s.left, 0) - a.held) < 0.01;
+      own.forEach((s, i) => {
+        const lines = [name];
+        if (s.bank) lines.push(s.bank);
+        if (a.role === 'SUSPECT') lines.push('FROZEN');
+        if (a.role === 'SUSPECT' || a.role === 'MULE') {
+          if (own.length === 1 || exact) lines.push('Held ' + money(own.length === 1 ? a.held : s.left));
+          else if (i === 0) lines.push('Held ' + money(a.held) + ' in all');
+        }
+        nodes.push({ data: { id: s.id, role: a.role, label: lines.join('\n') } });
+        // accounts of one person with no payment between them
+        if (i && !own.slice(0, i).some(o => o.group === s.group)) {
+          links.push({ data: { source: own[0].id, target: s.id, label: 'same person' }, classes: 'same' });
+        }
+      });
+    }
+    if (cash) nodes.push({ data: { id: 'cash', role: 'CASH', label: 'CASH OUT' } });
+    const victims = [...spots.values()].filter(s => (person.get(s.name) || {}).role === 'VICTIM').map(s => s.id);
+    const colour = { VICTIM: '#575049', SUSPECT: '#B42318', MULE: '#B45309', CASH: '#3E2723', OTHER: '#575049' };
+    const size = c.moves.some(m => m.bank) ? 104 : 78;
+    return cytoscape({
+      container,
+      elements: [...nodes, ...links],
+      layout: { name: 'breadthfirst', directed: true, padding: 24,
+                roots: victims },
+      style: [
+        { selector: 'node', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'Manrope, sans-serif',
+            'font-weight': 700, 'font-size': 10, 'text-wrap': 'wrap', 'text-valign': 'center',
+            'text-max-width': size - 12, width: size, height: size,
+            'background-color': '#FFFFFF', 'border-width': 2.5, 'border-color': n => colour[n.data('role')] } },
+        { selector: 'edge', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'JetBrains Mono, monospace',
+            'font-size': 10, width: 2.2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
+            'line-color': '#B45309', 'target-arrow-color': '#B45309', 'text-background-color': '#FFFFFF',
+            'text-background-opacity': 0.96, 'text-background-padding': 4, 'text-border-width': 1,
+            'text-border-color': '#DED4C3' } },
+        { selector: 'edge.blocked', style: { 'line-style': 'dashed', 'line-color': '#B42318',
+            'target-arrow-color': '#B42318', color: '#B42318' } },
+        { selector: 'edge.same', style: { 'line-style': 'dotted', 'line-color': '#575049', 'target-arrow-shape': 'none' } }
+      ]
+    });
+  }
+
+  function section(title, ...parts) {
+    const box = element('section', undefined, 'result-section');
+    box.append(element('h2', title), ...parts);
+    return box;
+  }
+
+  let graph = null;
+
+  function selectCase(c, number) {
+    [...byId('caseList').children].forEach((b, i) => {
+      b.classList.toggle('selected', i + 1 === number);
+      b.setAttribute('aria-pressed', i + 1 === number);
+    });
+    byId('graphNote').textContent = 'Case #' + number + ' trail, ' + c.accounts.length + ' people'
+        + (c.moves.some(m => m.bank) ? '. Each circle is one account at one bank.' : '');
+    byId('caseTitle').textContent = 'Case #' + number + ': ' + c.suspect;
+    byId('caseWhy').textContent = c.reasons.join('. ') + '.';
+    const accounts = table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])]);
+    accounts.style.marginTop = '12px';
+    byId('caseDetail').replaceChildren(cards(c), accounts);
+    if (graph) graph.destroy();
+    graph = draw(byId('graph'), c);
+  }
+
+  function show(data) {
+    const summary = data.payments + ' payments read, ' + data.blocked + ' blocked after a freeze';
+    if (!data.cases.length) {
+      byId('result').append(section('No scam pattern found', element('p', summary + '.', 'hint')));
+      return;
+    }
+    byId('cases').hidden = false;
+    byId('found').textContent = data.cases.length + ' scam trail(s) found. ' + summary + '.';
+    byId('caseList').replaceChildren(...data.cases.map((c, i) => {
+      const item = element('button', undefined, 'case-item');
+      const name = element('span');
+      name.append(element('b', 'Case #' + (i + 1) + ': ' + c.suspect), element('small', 'Lost ' + money(c.lost)));
+      item.append(name, element('span', money(c.held) + ' held', 'amt'));
+      item.onclick = () => selectCase(c, i + 1);
+      return item;
+    }));
+    selectCase(data.cases[0], 1);
+  }
+
+  byId('fit').onclick = () => graph && graph.fit(undefined, 40);
+
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    if (response.status === 401) location.href = '/login';
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  // made in the browser, so the server keeps no copy
+  function download(name, text) {
+    const link = element('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  // quoted, and never starting like a spreadsheet formula
+  const field = value => {
+    const text = String(value);
+    return '"' + (/^[=+\-@\t]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"';
+  };
+
+  function showBanks(data) {
+    show(data.together);
+    byId('result').append(section('Each bank on its own',
+        table([['Bank', 'Scam trails found'], ...data.alone.map(a => [a.bank, a.cases])])));
+    if (data.path.length) {
+      byId('result').append(section('What the mule tried',
+          table([['Time', 'At', 'Who', 'Did', 'Amount', 'Result'], ...data.path.map(s => [s.time, s.bank, s.person,
+              s.toBank ? 'Moved to own account at ' + s.toBank : 'Took out cash', money(s.amount),
+              s.stopped ? 'BLOCKED' : 'Went through'])])));
+    }
+    byId('result').append(section('People in more than one bank',
+        table([['Name', 'Banks', 'In the scam trail as'],
+               ...data.shared.map(p => [p.name, p.banks.join(', '), p.role || '-'])]),
+        element('p', 'Matched by name only. Real banks would need a shared identity number and permission to compare.', 'hint')));
+  }
+
+  // left here by the upload page
+  const saved = JSON.parse(sessionStorage.getItem('muletrace-result') || 'null');
+  if (!saved) {
+    byId('message').textContent = 'There are no results yet. Go back to upload and check a file first.';
+  } else {
+    const { csv, data } = saved;
+    const banks = 'together' in data;
+    const all = banks ? data.together : data;
+    // the dashboard cannot hold one person with several accounts, so then there is no file for it
+    const forDashboard = banks ? data.csv : csv;
+    byId('buttons').hidden = false;
+    byId('load').hidden = !forDashboard;
+    if (banks) showBanks(data);
+    else show(data);
+
+    byId('load').onclick = async () => {
+      byId('load').disabled = true;
+      byId('message').textContent = 'Loading your data...';
+      try {
+        await post('/api/analyze/load', { csv: forDashboard });
+        location.href = '/';
+      } catch (e) {
+        byId('message').textContent = e.message;
+        byId('load').disabled = false;
+      }
+    };
+
+    byId('saveResult').onclick = () => {
+      const rows = [['suspect', 'scam_source', 'held', 'withdrawn', 'why', 'account', 'role', 'account_held']];
+      for (const c of all.cases) {
+        for (const a of c.accounts) {
+          rows.push([c.suspect, c.stolen, c.held, c.lost, c.reasons.join('. '), a.name, a.role, a.held]);
+        }
+      }
+      if (!all.cases.length) rows.push(['No scam pattern found', 0, 0, 0, '', '', '', 0]);
+      download('muletrace-results.csv', rows.map(row => row.map(field).join(',')).join('\n') + '\n');
+    };
+  }
+</script>
+</body>
+</html>

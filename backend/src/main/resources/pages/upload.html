@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
 <style>
   :root {
     --bg: #FAF7F2;
@@ -135,6 +134,20 @@
     .card { border-right: none; border-bottom: 1px solid var(--border); }
     .card:last-child { border-bottom: none; }
   }
+  [hidden] { display: none !important; }
+  .scenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .choice {
+    display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; font-weight: 600;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .choice:hover { background: var(--surface-hover); }
+  .choice:has(input:checked) { background: var(--accent-wash); border-color: var(--accent-line); }
+  .choice:focus-within { border-color: var(--accent); }
+  .choice input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+  .choice .badge { margin-left: auto; white-space: nowrap; }
+  select:disabled { opacity: 0.5; }
+  @media (max-width: 960px) { .scenarios { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -158,125 +171,150 @@
     <div>
       <span class="eyebrow">CUSTOM CSV ANALYZER · SYNTHETIC DATA ONLY</span>
       <h1>Check your own data.</h1>
-      <p class="lead">Generate a realistic made-up CSV scenario with any AI tool, preview the scam trails and partial holds here, or load it straight onto the live dashboard.</p>
+      <p class="lead">Pick a scam scenario, get made-up data for it from any AI tool, and see the scam trails and partial holds, for one bank or across several.</p>
     </div>
     <button id="sample" class="btn-amber" type="button">Use Sample Data →</button>
   </section>
 
+  <article class="panel">
+    <div class="panel-head"><h2>Scam scenario</h2><span class="step-tag">STEP 01</span></div>
+    <div class="panel-body">
+      <p class="hint">Tick one or more. The prompt contains only what you tick.</p>
+      <div class="scenarios">
+        <label class="choice"><input type="checkbox" class="scenario" value="SPREAD"> A mule splits money to several others</label>
+        <label class="choice"><input type="checkbox" class="scenario" value="CHAIN"> A chain of mules</label>
+        <label class="choice"><input type="checkbox" class="scenario" value="HOP"> A mule moves money between their own banks, then takes cash <span class="badge">Several banks</span></label>
+        <label class="choice"><input type="checkbox" class="scenario" value="SPLIT"> A second mule splits money from several banks <span class="badge">Several banks</span></label>
+        <label class="choice"><input type="checkbox" class="scenario" value="SALARY"> Salary day (no scam, should raise nothing)</label>
+        <label class="choice"><input type="checkbox" id="allScenarios"> All of them</label>
+      </div>
+      <div class="controls-row">
+        <label class="field">City <select id="city"></select></label>
+        <label class="field">Bank <select id="oneBank"></select></label>
+      </div>
+      <p id="bankNote" class="hint"></p>
+      <p class="hint">Bank names are real. Every person, account and payment here is made up. This project is not connected to or endorsed by any bank.</p>
+    </div>
+  </article>
+
   <section class="workflow-grid">
     <article class="panel">
-      <div class="panel-head">
-        <h2>Generate a CSV prompt</h2>
-        <span class="step-tag">STEP 01</span>
-      </div>
+      <div class="panel-head"><h2>Get data from an AI tool</h2><span class="step-tag">STEP 02</span></div>
       <div class="panel-body">
-        <div class="controls-row">
-          <label class="field">Country <select id="country"></select></label>
-          <label class="field">City <select id="city"></select></label>
-          <label class="field">Story <select id="story"></select></label>
-        </div>
-        <textarea id="prompt" rows="11" readonly aria-label="Generated AI prompt"></textarea>
+        <textarea id="prompt" rows="13" readonly aria-label="Generated AI prompt"></textarea>
         <div class="btn-row">
           <button id="copy" type="button">Copy prompt</button>
           <button id="shuffle" class="btn-secondary" type="button">Another variation</button>
         </div>
-        <p class="hint">Paste the prompt into ChatGPT, Claude, or Gemini, then paste the CSV reply into Step 02.</p>
+        <p class="hint">Paste the prompt into ChatGPT, Claude or Gemini, then paste the whole reply into Step 03.</p>
       </div>
     </article>
 
     <article class="panel">
-      <div class="panel-head">
-        <h2>Upload &amp; trace CSV</h2>
-        <span class="step-tag">STEP 02</span>
-      </div>
+      <div class="panel-head"><h2>Upload &amp; trace</h2><span class="step-tag">STEP 03</span></div>
       <div class="panel-body">
         <input type="file" id="file" accept=".csv,.txt,text/csv" aria-label="Upload CSV file">
-        <textarea id="csv" rows="10" placeholder="from,to,amount&#10;Asha,Ravi,50000&#10;Ravi,Mule1,10000"></textarea>
-        <div class="btn-row">
-          <button id="load" type="button">Show on dashboard</button>
-          <button id="analyze" class="btn-secondary" type="button">Only preview</button>
-          <button id="saveData" class="btn-secondary" type="button">Download my file</button>
-          <button id="saveResult" class="btn-secondary" type="button">Download results</button>
+        <textarea id="csv" rows="11" placeholder="from,to,amount" aria-label="Payment data"></textarea>
+        <div id="manyHelp" class="btn-row" hidden>
+          <p class="hint">One file for all banks, with a heading above each section, such as <strong>for HDFC Bank Pune:</strong></p>
+          <button id="bankSample" class="btn-secondary" type="button">Fill with sample data</button>
         </div>
-        <p class="hint"><strong>Show on dashboard</strong> replaces current sample traffic; Reset on the live graph brings sample data back. <strong>Only preview</strong> saves nothing.</p>
+        <div class="btn-row">
+          <span id="manyButtons" hidden><button id="checkBanks" type="button">Check all banks together</button></span>
+          <span id="oneButtons" class="btn-row"><button id="analyze" type="button">See results</button>
+            <button id="load" class="btn-secondary" type="button">Show on dashboard</button></span>
+          <button id="saveData" class="btn-secondary" type="button">Download my file</button>
+        </div>
+        <p class="hint">Results open on their own page and are not saved on the server. <strong>Show on dashboard</strong> replaces the current traffic; Reset on the live graph brings the sample data back.</p>
       </div>
     </article>
   </section>
 
   <p id="message" role="alert"></p>
-  <div id="result"></div>
 </main>
-
 <script>
   const byId = id => document.getElementById(id);
-  const places = {
-    India: ['rupees', ['Mumbai', 'Delhi', 'Bengaluru', 'Pune', 'Kolkata']],
-    'United Kingdom': ['pounds', ['London', 'Manchester', 'Leeds']],
-    'United States': ['US dollars', ['New York', 'Chicago', 'Austin']],
-    Singapore: ['Singapore dollars', ['Singapore']],
-    Nigeria: ['naira', ['Lagos', 'Abuja']],
-    Brazil: ['reais', ['Sao Paulo', 'Rio de Janeiro']],
-    'United Arab Emirates': ['dirhams', ['Dubai', 'Abu Dhabi']]
-  };
-  const stories = {
-    'Split to mules': 'One victim is tricked into paying one account. That account quickly pays 4 to 6 different '
-        + 'mule accounts, sending on at least 70% of the money. One or two mules then withdraw cash.',
-    'Chain of mules': 'One victim is tricked into paying one account. That account pays 4 or 5 different accounts, '
+  // one paragraph of the prompt for each ticked box
+  const scenarios = {
+    SPREAD: 'One victim is tricked into paying one account. That account quickly pays 4 to 6 different mule '
+        + 'accounts, sending on at least 70% of the money. One or two mules then withdraw cash.',
+    CHAIN: 'Another victim is tricked into paying one account. That account pays 4 or 5 different accounts, '
         + 'sending on at least 70% of the money. One of them passes it on again through two more accounts, '
         + 'and the last one withdraws some cash.',
-    'Two scams at once': 'Two unrelated victims are each tricked into paying a different account. Each of those '
-        + 'accounts quickly pays 4 different mule accounts, sending on at least 70% of the money. '
-        + 'Some mules withdraw cash.',
-    'No scam, salary day': 'No scam at all. A company receives money from a client and pays salaries to 6 employees.'
+    SALARY: 'An ordinary salary day, with no scam in it: an employer pays 4 to 6 employees.'
   };
+  const ticked = () => [...document.querySelectorAll('.scenario:checked')].map(box => box.value);
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const fill = (select, values) => select.replaceChildren(...values.map(v => new Option(v, v)));
 
   function writePrompt() {
-    const [currency] = places[byId('country').value];
-    byId('prompt').value = `Create made-up bank payment data set in ${byId('city').value}, ${byId('country').value}.
-Every name must be invented. Do not use real people, real banks or real account numbers.
+    const bank = byId('oneBank').value;
+    const city = byId('city').value;
+    const types = ticked();
+    byId('copy').disabled = !types.length;
+    if (!types.length) {
+      byId('prompt').value = 'Tick a scam scenario above to get a prompt.';
+      return;
+    }
+    byId('prompt').value = `Create made-up practice data for a student simulation, labelled ${bank}, ${city}, India.
+Every person and account must be invented. Do not use real people or real account numbers.
 
-Story: ${stories[byId('story').value]}
+What happens that day. Use different people for each item:
+${types.map((t, i) => (i + 1) + '. ' + scenarios[t]).join('\n')}
 Also add 10 to 20 ordinary payments between other people, mixed in between.
 
 Reply with CSV only, no explanation. The first line must be exactly:
 from,to,amount
 Rules:
 - One payment per line, oldest first, all within one day.
-- from and to are short account names with a first name common in ${byId('city').value}, without commas.
-- amount is a plain number in ${currency}, with no commas or symbols. Choose random, realistic amounts.
+- from and to are short account names with a first name common in ${city}, without commas.
+- amount is a plain number in rupees, with no commas or symbols. Choose random, realistic amounts.
 - For a cash withdrawal, write CASH in the to column.
 - A victim's payment must come before the money is sent on.`;
   }
 
-  function showCities() {
-    fill(byId('city'), places[byId('country').value][1]);
-    writePrompt();
-  }
-
-  fill(byId('country'), Object.keys(places));
-  fill(byId('story'), Object.keys(stories));
-  byId('country').onchange = showCities;
-  byId('city').onchange = byId('story').onchange = writePrompt;
+  byId('city').onchange = byId('oneBank').onchange = writePrompt;
   byId('shuffle').onclick = () => {
-    byId('country').value = pick(Object.keys(places));
-    showCities();
-    byId('city').value = pick(places[byId('country').value][1]);
-    byId('story').value = pick(Object.keys(stories));
+    if (many()) {
+      bankPrompt(true);
+      return;
+    }
+    byId('city').value = pick([...byId('city').options]).value;
+    byId('oneBank').value = pick([...byId('oneBank').options]).value;
     writePrompt();
   };
   byId('copy').onclick = async () => {
     byId('prompt').select();
     try {
       await navigator.clipboard.writeText(byId('prompt').value);
-      byId('copy').textContent = 'Copied!';
+      byId('copy').textContent = 'Copied';
     } catch (e) {
       byId('copy').textContent = 'Press Ctrl+C';
     }
     setTimeout(() => byId('copy').textContent = 'Copy prompt', 2000);
   };
-  showCities();
+  // with either of these the server picks the banks
+  const MANY_BANKS = ['HOP', 'SPLIT'];
+  const boxes = [...document.querySelectorAll('.scenario')];
+
+  const many = () => ticked().some(t => MANY_BANKS.includes(t));
+
+  function scenariosChanged() {
+    byId('allScenarios').checked = boxes.every(b => b.checked);
+    byId('city').disabled = byId('oneBank').disabled = many();
+    byId('bankNote').textContent = many() ? 'For several banks, the server picks 2 to 4 banks at random. Another variation picks again.' : '';
+    byId('manyHelp').hidden = byId('manyButtons').hidden = !many();
+    byId('oneButtons').hidden = many();
+    byId('csv').placeholder = many() ? 'for HDFC Bank Pune:\nfrom,to,amount,time' : 'from,to,amount';
+    if (many()) bankPrompt(false);
+    else writePrompt();
+  }
+
+  boxes.forEach(box => box.onchange = scenariosChanged);
+  byId('allScenarios').onchange = () => {
+    boxes.forEach(b => b.checked = byId('allScenarios').checked);
+    scenariosChanged();
+  };
 
   byId('file').onchange = async () => {
     const file = byId('file').files[0];
@@ -287,103 +325,6 @@ Rules:
     }
     byId('csv').value = await file.text();
   };
-
-  function element(tag, text, cls) {
-    const e = document.createElement(tag);
-    if (text !== undefined) e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-  }
-
-  function table(rows) {
-    const t = element('table');
-    const thead = element('thead');
-    const tbody = element('tbody');
-    rows.forEach((cells, i) => {
-      const tr = element('tr');
-      cells.forEach(c => tr.append(element(i ? 'td' : 'th', c)));
-      (i ? tbody : thead).append(tr);
-    });
-    t.append(thead, tbody);
-    return t;
-  }
-
-  const money = n => n.toLocaleString('en-IN');
-
-  function card(label, value, colour) {
-    const box = element('div', undefined, 'card');
-    box.style.borderTopColor = colour;
-    const val = element('b', money(value));
-    val.style.color = colour === '#B45309' ? '#1C1917' : colour;
-    box.append(element('small', label), val);
-    return box;
-  }
-
-  function cards(c) {
-    const row = element('div', undefined, 'cards');
-    row.append(card('Scam source', c.stolen, '#B45309'), card('Money held (saved)', c.held, '#067647'),
-               card('Withdrawn (lost)', c.lost, '#B42318'));
-    return row;
-  }
-
-  function draw(container, c) {
-    if (!window.cytoscape) {
-      container.textContent = 'The graph needs an internet connection.';
-      return;
-    }
-    const index = new Map(c.accounts.map((a, i) => [a.name, 'a' + i]));
-    const nodes = c.accounts.map(a => ({ data: { id: index.get(a.name), role: a.role,
-        label: a.role === 'VICTIM' ? a.name : a.name + '\n' + (a.role === 'SUSPECT' ? 'FROZEN\n' : 'Held ') + money(a.held) } }));
-    const edges = new Map();
-    for (const m of c.moves) {
-      const source = index.get(m.from);
-      const target = m.to === null ? 'cash' : index.get(m.to);
-      const edge = edges.get(source + '|' + target) || { source, target, total: 0 };
-      edge.total += m.amount;
-      edges.set(source + '|' + target, edge);
-    }
-    if (c.moves.some(m => m.to === null)) nodes.push({ data: { id: 'cash', role: 'CASH', label: 'CASH OUT' } });
-    const colour = { VICTIM: '#575049', SUSPECT: '#B42318', MULE: '#B45309', CASH: '#3E2723' };
-    cytoscape({
-      container,
-      elements: [...nodes, ...[...edges.values()].map(e => ({ data: { ...e, label: money(e.total) } }))],
-      layout: { name: 'breadthfirst', directed: true, padding: 24,
-                roots: c.accounts.filter(a => a.role === 'VICTIM').map(a => index.get(a.name)) },
-      style: [
-        { selector: 'node', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'Manrope, sans-serif',
-            'font-weight': 700, 'font-size': 10, 'text-wrap': 'wrap', 'text-valign': 'center', width: 74, height: 74,
-            'background-color': '#FFFFFF', 'border-width': 2.5, 'border-color': n => colour[n.data('role')] } },
-        { selector: 'edge', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'JetBrains Mono, monospace',
-            'font-size': 10, width: 2.2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
-            'line-color': '#B45309', 'target-arrow-color': '#B45309', 'text-background-color': '#FFFFFF',
-            'text-background-opacity': 0.96, 'text-background-padding': 4, 'text-border-width': 1,
-            'text-border-color': '#DED4C3' } }
-      ]
-    });
-  }
-
-  function show(data) {
-    const graphs = [];
-    const found = data.cases.length ? data.cases.length + ' scam trail(s) found' : 'No scam pattern found';
-    const summary = element('div', undefined, 'result-section');
-    summary.append(element('h2', found),
-        element('p', data.payments + ' payments read · ' + data.blocked + ' blocked after a freeze.', 'hint'));
-    const sections = [summary, ...data.cases.map(c => {
-      const box = element('div', undefined, 'result-section');
-      const graph = element('div', undefined, 'graph');
-      graphs.push([graph, c]);
-      box.append(
-        element('h2', 'Suspect: ' + c.suspect),
-        element('p', c.reasons.join('. ') + '.', 'hint'),
-        cards(c),
-        graph,
-        table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])])
-      );
-      return box;
-    })];
-    byId('result').replaceChildren(...sections);
-    graphs.forEach(([graph, c]) => draw(graph, c));
-  }
 
   async function post(url, body) {
     const response = await fetch(url, {
@@ -397,8 +338,9 @@ Rules:
     return data;
   }
 
+  // one action at a time, so a double click cannot load twice
   async function run(action) {
-    const buttons = ['load', 'analyze', 'sample', 'saveData', 'saveResult'].map(byId);
+    const buttons = ['load', 'analyze', 'sample', 'saveData', 'checkBanks'].map(byId);
     buttons.forEach(b => b.disabled = true);
     byId('message').textContent = '';
     try {
@@ -421,18 +363,14 @@ Rules:
     location.href = '/';
   });
 
+  // made in the browser, so the server keeps no copy
   function download(name, text) {
-    const link = element('a');
+    const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
-
-  const field = value => {
-    const text = String(value);
-    return '"' + (/^[=+\-@\t]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"';
-  };
 
   byId('saveData').onclick = () => {
     const rows = byId('csv').value.split('\n').filter(row => row.trim() && !row.trim().startsWith('```'));
@@ -440,22 +378,62 @@ Rules:
     if (rows.length) download('muletrace-data.csv', rows.join('\n') + '\n');
   };
 
-  byId('saveResult').onclick = () => run(async () => {
-    const data = await post('/api/analyze', { csv: byId('csv').value });
-    const rows = [['suspect', 'scam_source', 'held', 'withdrawn', 'why', 'account', 'role', 'account_held']];
-    for (const c of data.cases) {
-      for (const a of c.accounts) {
-        rows.push([c.suspect, c.stolen, c.held, c.lost, c.reasons.join('. '), a.name, a.role, a.held]);
-      }
-    }
-    if (!data.cases.length) rows.push(['No scam pattern found', 0, 0, 0, '', '', '', 0]);
-    download('muletrace-results.csv', rows.map(row => row.map(field).join(',')).join('\n') + '\n');
-  });
+  // --- several banks: the server picks them and writes one prompt, so the same mule turns up in each ---
 
-  byId('analyze').onclick = () => run(async () => {
-    byId('result').replaceChildren();
-    show(await post('/api/analyze', { csv: byId('csv').value }));
-  });
+  let picked = false;
+  let sample = '';
+  let latest = 0;
+
+  async function bankPrompt(pickBanks) {
+    // ticking quickly sends several requests: only the last answer is shown
+    const mine = ++latest;
+    byId('copy').disabled = byId('bankSample').disabled = true;
+    try {
+      if (pickBanks || !picked) await send('POST', '/api/me/banks/random');
+      picked = true;
+      const story = await send('GET', '/api/me/banks/story?' + ticked().map(t => 'type=' + t).join('&'));
+      if (mine !== latest || !many()) return;
+      byId('prompt').value = story.prompt;
+      sample = story.sample;
+      byId('copy').disabled = byId('bankSample').disabled = false;
+    } catch (e) {
+      if (mine === latest) byId('message').textContent = e.message;
+    }
+  }
+
+  async function send(method, url, body) {
+    const response = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    if (response.status === 401) location.href = '/login';
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  byId('bankSample').onclick = () => byId('csv').value = sample;
+  send('GET', '/api/me/banks').then(data => {
+    fill(byId('oneBank'), data.bankNames);
+    fill(byId('city'), data.cities);
+    const before = JSON.parse(sessionStorage.getItem('muletrace-ticks') || '[]');
+    boxes.forEach(b => b.checked = before.includes(b.value));
+    byId('csv').value = JSON.parse(sessionStorage.getItem('muletrace-result') || '{}').csv || '';
+    scenariosChanged();
+  }).catch(e => byId('message').textContent = e.message);
+
+  // the results get their own page, and the ticks and file are kept for coming back
+  async function check(url) {
+    const csv = byId('csv').value;
+    const data = await post(url, { csv });
+    sessionStorage.setItem('muletrace-result', JSON.stringify({ csv, data }));
+    sessionStorage.setItem('muletrace-ticks', JSON.stringify(ticked()));
+    location.href = '/results';
+  }
+
+  byId('checkBanks').onclick = () => run(() => check('/api/analyze/banks'));
+  byId('analyze').onclick = () => run(() => check('/api/analyze'));
 </script>
 </body>
 </html>

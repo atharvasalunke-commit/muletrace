@@ -66,8 +66,134 @@ class AnalysisApiTest extends BackendTest {
     }
 
     @Test
+    void movesOfOneBankKeepTheContractShape() throws Exception {
+        mvc.perform(post("/api/analyze").contentType(MediaType.APPLICATION_JSON)
+                .content(JsonMapper.shared().writeValueAsString(Map.of("csv",
+                        "V,R,50000\nR,A,9000\nR,B,9000\nR,C,9000\nA,CASH,500\nR,D,9000"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cases[0].moves[0].length()").value(3))
+                .andExpect(jsonPath("$.cases[0].moves[0].from").value("V"))
+                .andExpect(jsonPath("$.cases[0].moves[?(@.from == 'A')].length()").value(3));
+    }
+
+    @Test
+    void theResultsHaveTheirOwnPage() throws Exception {
+        mvc.perform(get("/results")).andExpect(status().isOk());
+    }
+
+    @Test
     void ordinaryPaymentsRaiseNothing() throws Exception {
         analyze("Asha,Ravi,500\nRavi,Meena,200").andExpect(jsonPath("$.cases.length()").value(0));
+    }
+
+    private ResultActions banks(String mumbai, String pune) throws Exception {
+        return mvc.perform(post("/api/analyze/banks").contentType(MediaType.APPLICATION_JSON)
+                .content(JsonMapper.shared().writeValueAsString(
+                        Map.of("csv", "for Mumbai:\n" + mumbai + "\nfor Pune:\n" + pune))));
+    }
+
+    @Test
+    void aSuspectSplitAcrossTwoBanksIsOnlyFoundTogether() throws Exception {
+        banks("""
+                from,to,amount,time
+                Victim,C,50000,09:00
+                C,M1,10000,10:00
+                C,M3,10000,12:00
+                """, """
+                from,to,amount,time
+                C,M2,10000,11:00
+                C,M4,10000,13:00
+                M1,CASH,5000,12:30
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alone[0].cases").value(0))
+                .andExpect(jsonPath("$.alone[1].cases").value(0))
+                .andExpect(jsonPath("$.together.cases[0].suspect").value("C"))
+                .andExpect(jsonPath("$.together.cases[0].held").value(45000))
+                .andExpect(jsonPath("$.together.cases[0].lost").value(5000))
+                .andExpect(jsonPath("$.shared.length()").value(2))
+                .andExpect(jsonPath("$.shared[0].name").value("C"))
+                .andExpect(jsonPath("$.shared[0].role").value("SUSPECT"));
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM transactions").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void aMuleMovingToTheirOwnAccountElsewhereIsStoppedBeforeTheCashOut() throws Exception {
+        banks("""
+                from,to,amount,time
+                Victim,R,50000,09:00
+                R,CASH,4000,09:10
+                R,R@Pune,46000,09:20
+                """, """
+                from,to,amount,time
+                R,CASH,46000,10:30
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alone[0].cases").value(0))
+                .andExpect(jsonPath("$.alone[1].cases").value(0))
+                .andExpect(jsonPath("$.together.cases[0].suspect").value("R"))
+                .andExpect(jsonPath("$.together.cases[0].held").value(46000))
+                .andExpect(jsonPath("$.together.cases[0].lost").value(4000))
+                .andExpect(jsonPath("$.together.blocked").value(1))
+                .andExpect(jsonPath("$.path[0].toBank").value("Pune"))
+                .andExpect(jsonPath("$.path[1].stopped").value(true))
+                // each account is on the graph: paid at Mumbai, moved to Pune, cash refused there
+                .andExpect(jsonPath("$.together.cases[0].moves.length()").value(4))
+                .andExpect(jsonPath("$.together.cases[0].moves[0].toBank").value("Mumbai"))
+                .andExpect(jsonPath("$.together.cases[0].moves[2].from").value("R"))
+                .andExpect(jsonPath("$.together.cases[0].moves[2].to").value("R"))
+                .andExpect(jsonPath("$.together.cases[0].moves[2].bank").value("Mumbai"))
+                .andExpect(jsonPath("$.together.cases[0].moves[2].toBank").value("Pune"))
+                .andExpect(jsonPath("$.together.cases[0].moves[2].blocked").value(false))
+                .andExpect(jsonPath("$.together.cases[0].moves[3].bank").value("Pune"))
+                .andExpect(jsonPath("$.together.cases[0].moves[3].blocked").value(true))
+                .andExpect(jsonPath("$.csv").doesNotExist());
+    }
+
+    @Test
+    void aSlowOrSmallMoveBetweenOwnAccountsIsLeftAlone() throws Exception {
+        // hours later
+        banks("Boss,R,50000,09:00\nR,R@Pune,46000,15:00", "A,B,10,10:00")
+                .andExpect(jsonPath("$.together.cases.length()").value(0));
+        // only a part of it
+        banks("Boss,R,50000,09:00\nR,R@Pune,20000,09:20", "A,B,10,10:00")
+                .andExpect(jsonPath("$.together.cases.length()").value(0));
+    }
+
+    @Test
+    void headingsMayBeDecoratedByTheAiTool() throws Exception {
+        mvc.perform(post("/api/analyze/banks").contentType(MediaType.APPLICATION_JSON)
+                .content(JsonMapper.shared().writeValueAsString(Map.of("csv", """
+                        Here is your data
+                        ```csv
+                        **For Mumbai:**
+                        from,to,amount,time
+                        A,B,500,09:00
+                        ## Pune
+                        B,C,200,10:00
+                        ```
+                        """))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alone.length()").value(2))
+                .andExpect(jsonPath("$.alone[0].bank").value("Mumbai"))
+                .andExpect(jsonPath("$.alone[1].bank").value("Pune"))
+                .andExpect(jsonPath("$.shared[0].name").value("B"));
+    }
+
+    @Test
+    void aFileWithoutTwoBankSectionsIsRefused() throws Exception {
+        for (String csv : new String[] {"A,B,500,09:00", "for Pune:\nA,B,500,09:00"}) {
+            mvc.perform(post("/api/analyze/banks").contentType(MediaType.APPLICATION_JSON)
+                    .content(JsonMapper.shared().writeValueAsString(Map.of("csv", csv))))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void bankFilesNeedATimeOnEveryLine() throws Exception {
+        banks("A,B,500,09:00", "B,C,100").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Pune line 1: needs a time such as 14:05"));
     }
 
     @Test

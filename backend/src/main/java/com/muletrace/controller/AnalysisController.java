@@ -2,6 +2,7 @@ package com.muletrace.controller;
 
 import com.muletrace.dto.AnalysisResponse;
 import com.muletrace.dto.AnalyzeRequest;
+import com.muletrace.dto.BankReport;
 import com.muletrace.service.AnalysisService;
 import com.muletrace.service.UploadService;
 import jakarta.validation.Valid;
@@ -31,9 +32,20 @@ public class AnalysisController {
         return new ClassPathResource("pages/upload.html");
     }
 
+    @GetMapping(value = "/results", produces = MediaType.TEXT_HTML_VALUE)
+    public Resource results() {
+        return new ClassPathResource("pages/results.html");
+    }
+
     @PostMapping("/api/analyze")
     public AnalysisResponse analyze(@Valid @RequestBody AnalyzeRequest request) {
         return analysis.analyze(request.csv());
+    }
+
+    /** One file with a section for each bank, under a heading such as "for HDFC Bank Pune:". */
+    @PostMapping("/api/analyze/banks")
+    public BankReport banks(@Valid @RequestBody AnalyzeRequest request) {
+        return analysis.acrossBanks(request.csv());
     }
 
     /** Replaces the dashboard's data with the file. */
