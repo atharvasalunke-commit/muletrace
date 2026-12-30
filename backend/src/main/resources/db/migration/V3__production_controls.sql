@@ -43,15 +43,23 @@ CREATE TABLE audit_logs (
 );
 
 -- Enforce true append-only immutability at the database engine level
+DELIMITER //
+
 CREATE TRIGGER trg_audit_logs_no_update
 BEFORE UPDATE ON audit_logs
 FOR EACH ROW
-SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is immutable: updates are forbidden';
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is immutable: updates are forbidden';
+END//
 
 CREATE TRIGGER trg_audit_logs_no_delete
 BEFORE DELETE ON audit_logs
 FOR EACH ROW
-SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is immutable: deletes are forbidden';
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is immutable: deletes are forbidden';
+END//
+
+DELIMITER ;
 
 CREATE TABLE system_settings (
     setting_key   VARCHAR(64) PRIMARY KEY,
