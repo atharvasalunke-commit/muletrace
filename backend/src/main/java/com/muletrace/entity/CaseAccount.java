@@ -53,4 +53,8 @@ public class CaseAccount {
     public BigDecimal getHeldAmount() {
         return heldAmount;
     }
+
+    public void releaseHold() {
+        heldAmount = BigDecimal.ZERO;
+    }
 }

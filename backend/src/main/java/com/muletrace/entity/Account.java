@@ -46,6 +46,10 @@ public class Account {
         status = AccountStatus.FROZEN;
     }
 
+    public void unfreeze() {
+        status = AccountStatus.ACTIVE;
+    }
+
     /** Never more than the account actually has. */
     public void hold(BigDecimal amount) {
         heldAmount = amount.min(balance);

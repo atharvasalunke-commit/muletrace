@@ -17,6 +17,7 @@
     cy: null,
     toastTimer: null,
     layoutSig: "",
+    pendingRelease: null,
   };
 
   const el = (id) => document.getElementById(id);
@@ -132,6 +133,16 @@
             "border-width": 2.5,
             "width": 66,
             "height": 66,
+          },
+        },
+        {
+          selector: 'node[role="SUSPECT_RELEASED"]',
+          style: {
+            "background-color": "#131c31",
+            "border-color": "#4edea3",
+            "border-width": 2.5,
+            "width": 76,
+            "height": 76,
           },
         },
         {
@@ -257,7 +268,9 @@
   function buildNodeRole(accInfo, isBlockedTarget = false) {
     if (accInfo) {
       if (accInfo.role === "VICTIM") return "VICTIM";
-      if (accInfo.role === "SUSPECT") return "SUSPECT";
+      if (accInfo.role === "SUSPECT") {
+        return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
+      }
       if (accInfo.role === "MULE") {
         return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
       }
@@ -304,8 +317,10 @@
       let label = displayName;
       if (info && info.role === "VICTIM") {
         label += "\nACTIVE";
-      } else if (info && info.role === "SUSPECT" && info.status === "FROZEN") {
-        label += `\nFROZEN\n${formatINR(info.heldAmount)}`;
+      } else if (info && info.role === "SUSPECT") {
+        label += info.status === "FROZEN"
+          ? `\nFROZEN\n${formatINR(info.heldAmount)}`
+          : "\nACTIVE\nReleased";
       } else if (info && info.role === "MULE") {
         label += Number(info.heldAmount) > 0
           ? `\nHeld ${formatINR(info.heldAmount)}`
@@ -385,7 +400,7 @@
       for (const node of nodesMap.values()) {
         const r = node.data.role;
         if (r === "VICTIM") victims.push(node.data.id);
-        else if (r === "SUSPECT") suspects.push(node.data.id);
+        else if (r === "SUSPECT" || r === "SUSPECT_RELEASED") suspects.push(node.data.id);
         else if (r === "MULE_HELD" || r === "MULE_CLEAR") mules.push(node.data.id);
         else if (r === "BLOCKED_TARGET") blockedTargets.push(node.data.id);
       }
@@ -475,11 +490,17 @@
     el("kpi-held-sub").textContent = `${pct}% protected · own funds stay usable`;
     el("kpi-withdrawn").textContent = formatINR(lost);
 
-    const ok = Math.abs(held + lost - src) < 0.01;
-    checkEl.textContent = ok
-      ? `✓ ${formatINR(held)} + ${formatINR(lost)} = ${formatINR(src)}`
-      : `Mismatch: ${formatINR(held + lost)} vs ${formatINR(src)}`;
-    checkEl.className = "kpi-sub mono " + (ok ? "check-ok" : "check-bad");
+    const diff = src - (held + lost);
+    if (Math.abs(diff) < 0.01) {
+      checkEl.textContent = `✓ ${formatINR(held)} + ${formatINR(lost)} = ${formatINR(src)}`;
+      checkEl.className = "kpi-sub mono check-ok";
+    } else if (diff > 0) {
+      checkEl.textContent = `Released ${formatINR(diff)} · held ${formatINR(held)} + lost ${formatINR(lost)}`;
+      checkEl.className = "kpi-sub mono check-released";
+    } else {
+      checkEl.textContent = `Mismatch: ${formatINR(held + lost)} vs ${formatINR(src)}`;
+      checkEl.className = "kpi-sub mono check-bad";
+    }
     el("kpi-risk-sub").textContent = `Selected score ${Number(c.riskScore).toFixed(2)} · threshold 0.80`;
   }
 
@@ -538,8 +559,17 @@
     badge.textContent = c.status;
     badge.className = "badge " + (c.status === "CLOSED" ? "badge-closed" : "badge-open");
 
-    el("case-conservation").textContent =
-      `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+    const consEl = el("case-conservation");
+    const releasedAmt = Number(c.sourceAmount) - (Number(c.heldAmount) + Number(c.withdrawnAmount));
+    if (releasedAmt > 0.01) {
+      consEl.textContent =
+        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
+      consEl.className = "conservation mono released";
+    } else {
+      consEl.textContent =
+        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+      consEl.className = "conservation mono";
+    }
     el("case-risk-val").textContent = Number(c.riskScore).toFixed(2);
 
     const reasonsList = el("case-reasons");
@@ -589,7 +619,7 @@
         relBtn.type = "button";
         relBtn.className = "btn btn-release";
         relBtn.textContent = "Release";
-        relBtn.addEventListener("click", () => handleRelease(c.id, acc.id, acc.name));
+        relBtn.addEventListener("click", () => openReleaseModal(c.id, acc));
         tdAct.appendChild(relBtn);
       }
 
@@ -776,20 +806,44 @@
     }
   }
 
-  async function handleRelease(caseId, accountId, name) {
+  function openReleaseModal(caseId, acc) {
+    state.pendingRelease = { caseId, accountId: acc.id, name: acc.name || `#${acc.id}` };
+    const isSuspect = acc.role === "SUSPECT" && acc.status === "FROZEN";
+    el("release-modal-title").textContent = isSuspect
+      ? `Unfreeze & release ${state.pendingRelease.name}?`
+      : `Release hold on ${state.pendingRelease.name}?`;
+    el("release-modal-summary").textContent = isSuspect
+      ? `This will lift the ${formatINR(acc.heldAmount)} hold and set ${state.pendingRelease.name} back to ACTIVE so transfers can resume (if not suspect in another open case).`
+      : `This will release the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingRelease.name} (${acc.role}) in Case #${caseId}.`;
+    el("release-modal").classList.remove("hidden");
+  }
+
+  function closeReleaseModal() {
+    state.pendingRelease = null;
+    el("release-modal").classList.add("hidden");
+  }
+
+  async function confirmRelease() {
+    if (!state.pendingRelease) return;
+    const { caseId, accountId, name } = state.pendingRelease;
+    const btn = el("release-confirm");
+    btn.disabled = true;
     try {
       const updated = await apiFetch(`/api/cases/${caseId}/release`, {
         method: "POST",
         body: JSON.stringify({ accountId }),
       });
+      closeReleaseModal();
       state.selectedCase = updated;
       renderCaseDetail();
       renderKpis();
       renderGraph();
-      showToast(`Released hold on ${name || `#${accountId}`}.`, "ok");
-      setTimeout(pollOnce, 200);
+      showToast(`Released hold on ${name}.`, "ok");
+      await pollOnce();
     } catch (err) {
       showToast(err.message || "Release endpoint unavailable.", "error");
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -828,6 +882,17 @@
     });
     el("btn-fit").addEventListener("click", () => {
       if (state.cy) state.cy.fit(undefined, 40);
+    });
+    el("release-cancel").addEventListener("click", closeReleaseModal);
+    el("release-modal-close").addEventListener("click", closeReleaseModal);
+    el("release-confirm").addEventListener("click", confirmRelease);
+    el("release-modal").addEventListener("click", (e) => {
+      if (e.target.id === "release-modal") closeReleaseModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !el("release-modal").classList.contains("hidden")) {
+        closeReleaseModal();
+      }
     });
   }
 

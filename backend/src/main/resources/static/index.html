@@ -34,6 +34,23 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
+  <div class="modal-backdrop hidden" id="release-modal" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="release-modal-title">Release hold &amp; unfreeze?</h3>
+        <button class="btn btn-icon" id="release-modal-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="release-modal-summary"></p>
+        <p class="modal-note">Demo mode: no login required. In production, releasing a hold requires analyst authentication, maker-checker approval, and an immutable audit log.</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="release-cancel" type="button">Cancel</button>
+        <button class="btn btn-confirm" id="release-confirm" type="button">Confirm Release</button>
+      </div>
+    </div>
+  </div>
+
   <main class="shell">
     <section class="kpis" aria-label="Case totals">
       <article class="kpi-card">

@@ -4,6 +4,7 @@ import com.muletrace.dto.CaseResponse;
 import com.muletrace.dto.CaseSummary;
 import com.muletrace.entity.Account;
 import com.muletrace.entity.CaseAccount;
+import com.muletrace.entity.CaseAccountId;
 import com.muletrace.entity.CaseRole;
 import com.muletrace.entity.CaseStatus;
 import com.muletrace.entity.FraudCase;
@@ -92,6 +93,39 @@ public class CaseService {
                         c.getSourceAmount(), c.getHeldAmount(), c.getWithdrawnAmount(),
                         c.getCreatedAt().toInstant(ZoneOffset.UTC)))
                 .toList();
+    }
+
+    @Transactional
+    public CaseResponse release(long caseId, long accountId) {
+        FraudCase c = cases.findById(caseId).orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
+        CaseAccount member = members.findById(new CaseAccountId(caseId, accountId))
+                .orElseThrow(() -> new NotFoundException("Account " + accountId + " is not in case " + caseId));
+        if (member.getRole() == CaseRole.VICTIM) {
+            throw new BadRequestException("Cannot release a victim account");
+        }
+
+        member.releaseHold();
+        members.saveAndFlush(member);
+
+        BigDecimal remainingHeld = members.findByCaseIdOrderByAccountId(caseId).stream()
+                .map(CaseAccount::getHeldAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        c.updateHeld(remainingHeld);
+        cases.saveAndFlush(c);
+
+        Account account = accounts.findById(accountId).orElseThrow();
+        account.hold(members.totalHeld(accountId, CaseStatus.OPEN));
+        if (member.getRole() == CaseRole.SUSPECT) {
+            boolean suspectInOtherOpenCase = cases.findBySuspectAccountIdAndStatus(accountId, CaseStatus.OPEN)
+                    .stream()
+                    .anyMatch(other -> !other.getId().equals(caseId));
+            if (!suspectInOtherOpenCase) {
+                account.unfreeze();
+            }
+        }
+        accounts.saveAndFlush(account);
+
+        return get(caseId);
     }
 
     @Transactional(readOnly = true)

@@ -67,6 +67,13 @@ public class FraudCase {
         this.withdrawnAmount = withdrawn;
     }
 
+    public void updateHeld(BigDecimal held) {
+        this.heldAmount = held;
+        if (held.compareTo(BigDecimal.ZERO) == 0) {
+            this.status = CaseStatus.CLOSED;
+        }
+    }
+
     public Long getId() {
         return id;
     }

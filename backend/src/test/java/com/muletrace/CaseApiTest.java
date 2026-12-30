@@ -98,4 +98,62 @@ class CaseApiTest extends BackendTest {
         mvc.perform(get("/api/cases/999")).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Unknown case: 999"));
     }
+
+    @Test
+    void releaseLiftsHoldUnfreezesSuspectAndClosesCaseWhenAllReleased() throws Exception {
+        runScam();
+        long caseId = body("/api/cases").get(0).get("id").asLong();
+
+        // release mule M2 first
+        JsonNode afterM2 = release(caseId, 4);
+        assertThat(afterM2.get("heldAmount").decimalValue()).isEqualByComparingTo("34000");
+        assertThat(afterM2.get("status").asString()).isEqualTo("OPEN");
+        assertThat(jdbc.sql("SELECT held_amount FROM accounts WHERE id = 4").query(BigDecimal.class).single())
+                .isEqualByComparingTo("0");
+
+        // release suspect C while M3 & M4 remain held — C must unfreeze and be able to spend again
+        JsonNode afterC = release(caseId, 2);
+        assertThat(afterC.get("heldAmount").decimalValue()).isEqualByComparingTo("16000");
+        assertThat(afterC.get("status").asString()).isEqualTo("OPEN");
+        assertThat(jdbc.sql("SELECT status FROM accounts WHERE id = 2").query(String.class).single())
+                .isEqualTo("ACTIVE");
+        pay(2, 7, 1000, "COMPLETED");
+
+        // release remaining mules — case closes cleanly
+        release(caseId, 5);
+        JsonNode closed = release(caseId, 6);
+        assertThat(closed.get("heldAmount").decimalValue()).isEqualByComparingTo("0");
+        assertThat(closed.get("status").asString()).isEqualTo("CLOSED");
+    }
+
+    private JsonNode release(long caseId, long accountId) throws Exception {
+        String raw = mvc.perform(post("/api/cases/" + caseId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":%d}".formatted(accountId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(raw);
+    }
+
+    @Test
+    void releaseRejectsVictimAndUnknownCaseOrAccount() throws Exception {
+        runScam();
+        long caseId = body("/api/cases").get(0).get("id").asLong();
+
+        mvc.perform(post("/api/cases/" + caseId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cannot release a victim account"));
+
+        mvc.perform(post("/api/cases/" + caseId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":99}"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(post("/api/cases/999/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":4}"))
+                .andExpect(status().isNotFound());
+    }
 }
