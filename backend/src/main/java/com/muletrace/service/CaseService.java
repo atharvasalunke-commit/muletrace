@@ -8,11 +8,15 @@ import com.muletrace.entity.CaseAccountId;
 import com.muletrace.entity.CaseRole;
 import com.muletrace.entity.CaseStatus;
 import com.muletrace.entity.FraudCase;
+import com.muletrace.entity.ReleaseApprovalRequest;
+import com.muletrace.entity.ReleaseRequestStatus;
+import com.muletrace.entity.RolloutMode;
 import com.muletrace.entity.Transaction;
 import com.muletrace.entity.TransactionStatus;
 import com.muletrace.repository.AccountRepository;
 import com.muletrace.repository.CaseAccountRepository;
 import com.muletrace.repository.FraudCaseRepository;
+import com.muletrace.repository.ReleaseApprovalRequestRepository;
 import com.muletrace.repository.TransactionRepository;
 import java.math.BigDecimal;
 import java.time.ZoneOffset;
@@ -21,7 +25,10 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Opens cases, freezes and holds. Changes are only made from the transfer worker thread. */
+/**
+ * Opens cases, enforces 3-step rollout modes (SHADOW / COPILOT / AUTO_HOLD), applies partial holds,
+ * runs Maker-Checker release approvals, and writes immutable audit logs.
+ */
 @Service
 public class CaseService {
 
@@ -29,13 +36,20 @@ public class CaseService {
     private final CaseAccountRepository members;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
+    private final ReleaseApprovalRequestRepository releaseRequests;
+    private final SettingsService settings;
+    private final AuditLogService audit;
 
     public CaseService(FraudCaseRepository cases, CaseAccountRepository members, AccountRepository accounts,
-            TransactionRepository transactions) {
+            TransactionRepository transactions, ReleaseApprovalRequestRepository releaseRequests,
+            SettingsService settings, AuditLogService audit) {
         this.cases = cases;
         this.members = members;
         this.accounts = accounts;
         this.transactions = transactions;
+        this.releaseRequests = releaseRequests;
+        this.settings = settings;
+        this.audit = audit;
     }
 
     /**
@@ -44,21 +58,64 @@ public class CaseService {
      */
     @Transactional
     public void flag(Transaction trigger, Risk risk) {
-        List<FraudCase> open = cases.findForAlert(trigger.getFromAccountId(),
+        RolloutMode mode = settings.rolloutMode();
+        List<FraudCase> existing = cases.findForAlert(trigger.getFromAccountId(),
                 List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN, trigger.getCreatedAt().minusHours(24));
-        FraudCase fraudCase = open.isEmpty()
-                ? cases.save(new FraudCase(trigger, risk.score(), risk.reasons()))
-                : open.getFirst();
-        apply(fraudCase);
+        boolean isNew = existing.isEmpty();
+        FraudCase fraudCase;
+        if (isNew) {
+            fraudCase = new FraudCase(trigger, risk.score(), risk.reasons());
+            if (mode == RolloutMode.SHADOW) {
+                fraudCase.setStatus(CaseStatus.SHADOW_ALERT);
+            } else if (mode == RolloutMode.COPILOT) {
+                fraudCase.setStatus(CaseStatus.PENDING_APPROVAL);
+            }
+            fraudCase = cases.save(fraudCase);
+        } else {
+            fraudCase = existing.getFirst();
+        }
+
+        boolean enforceHolds = fraudCase.getStatus() == CaseStatus.OPEN;
+        apply(fraudCase, enforceHolds);
+
+        if (isNew) {
+            String event = switch (mode) {
+                case SHADOW -> "SHADOW_ALERT";
+                case COPILOT -> "COPILOT_PENDING";
+                case AUTO_HOLD -> "AUTO_HOLD_APPLIED";
+            };
+            audit.record(event, "system", fraudCase.getId(), trigger.getFromAccountId(),
+                    "Flagged tx #" + trigger.getId() + " (score " + risk.score() + ") in " + mode + " mode");
+        }
     }
 
-    /** More money sent to a frozen suspect is traced too. */
+    /** More money sent to a frozen suspect is traced too (only OPEN enforced cases). */
     @Transactional
     public void moneyArrived(Long accountId) {
-        cases.findBySuspectAccountIdAndStatus(accountId, CaseStatus.OPEN).forEach(this::apply);
+        cases.findBySuspectAccountIdAndStatus(accountId, CaseStatus.OPEN)
+                .forEach(c -> apply(c, true));
     }
 
-    private void apply(FraudCase fraudCase) {
+    /** Analyst approves holding funds for a COPILOT (PENDING_APPROVAL) or SHADOW_ALERT case. */
+    @Transactional
+    public CaseResponse approveHold(long caseId, String actor) {
+        FraudCase fraudCase = cases.findById(caseId)
+                .orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
+        if (fraudCase.getStatus() == CaseStatus.OPEN) {
+            return get(caseId);
+        }
+        if (fraudCase.getStatus() == CaseStatus.CLOSED) {
+            throw new BadRequestException("Cannot apply holds on a closed case");
+        }
+        fraudCase.setStatus(CaseStatus.OPEN);
+        cases.saveAndFlush(fraudCase);
+        apply(fraudCase, true);
+        audit.record("HOLD_APPROVED", actor, caseId, fraudCase.getSuspectAccountId(),
+                "Analyst approved freeze and partial holds for case #" + caseId);
+        return get(caseId);
+    }
+
+    private void apply(FraudCase fraudCase, boolean enforceHolds) {
         long suspect = fraudCase.getSuspectAccountId();
         Tracer.Trace trace = trace(fraudCase);
         BigDecimal totalHeld = BigDecimal.ZERO;
@@ -69,7 +126,9 @@ public class CaseService {
             boolean released = members.findById(new CaseAccountId(fraudCase.getId(), accountId))
                     .map(CaseAccount::isReleased)
                     .orElse(false);
-            BigDecimal held = released || role == CaseRole.VICTIM ? BigDecimal.ZERO : entry.getValue();
+            BigDecimal held = (!enforceHolds || released || role == CaseRole.VICTIM)
+                    ? BigDecimal.ZERO
+                    : entry.getValue();
             members.save(new CaseAccount(fraudCase.getId(), accountId, role, entry.getValue(), held, released));
             totalHeld = totalHeld.add(held);
         }
@@ -77,6 +136,9 @@ public class CaseService {
         cases.save(fraudCase);
         members.flush();
 
+        if (!enforceHolds) {
+            return;
+        }
         for (CaseAccount member : members.findByCaseIdOrderByAccountId(fraudCase.getId())) {
             if (member.getRole() == CaseRole.VICTIM) {
                 continue;
@@ -104,8 +166,71 @@ public class CaseService {
                 .toList();
     }
 
+    /** Step 1 of Maker-Checker: a MAKER submits a release request for a CHECKER to approve. */
+    @Transactional
+    public ReleaseApprovalRequest requestRelease(long caseId, long accountId, String reason, String maker) {
+        cases.findById(caseId).orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
+        CaseAccount member = members.findById(new CaseAccountId(caseId, accountId))
+                .orElseThrow(() -> new NotFoundException("Account " + accountId + " is not in case " + caseId));
+        if (member.getRole() == CaseRole.VICTIM) {
+            throw new BadRequestException("Cannot release a victim account");
+        }
+        if (releaseRequests.existsByCaseIdAndAccountIdAndStatus(caseId, accountId, ReleaseRequestStatus.PENDING)) {
+            throw new ConflictException("A release request is already pending for account " + accountId);
+        }
+        String note = (reason == null || reason.isBlank()) ? "Requested from dashboard" : reason.trim();
+        ReleaseApprovalRequest saved = releaseRequests.save(
+                new ReleaseApprovalRequest(caseId, accountId, maker, note));
+        audit.record("RELEASE_REQUESTED", maker, caseId, accountId,
+                "Maker requested release for account #" + accountId + " (request #" + saved.getId() + "): " + note);
+        return saved;
+    }
+
+    /** Step 2 of Maker-Checker: a DIFFERENT officer (CHECKER / ADMIN) approves the release. */
+    @Transactional
+    public CaseResponse approveReleaseRequest(long caseId, long requestId, String checker) {
+        ReleaseApprovalRequest req = releaseRequests.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Unknown release request: " + requestId));
+        if (!req.getCaseId().equals(caseId)) {
+            throw new NotFoundException("Release request " + requestId + " does not belong to case " + caseId);
+        }
+        if (req.getStatus() != ReleaseRequestStatus.PENDING) {
+            throw new ConflictException("Release request " + requestId + " is already " + req.getStatus());
+        }
+        if (req.getRequestedBy().equalsIgnoreCase(checker)) {
+            throw new BadRequestException("Maker cannot approve their own release request");
+        }
+        req.approve(checker);
+        releaseRequests.saveAndFlush(req);
+        audit.record("RELEASE_APPROVED", checker, caseId, req.getAccountId(),
+                "Checker approved release request #" + requestId + " originally made by " + req.getRequestedBy());
+        return release(caseId, req.getAccountId(), checker);
+    }
+
+    @Transactional
+    public ReleaseApprovalRequest rejectReleaseRequest(long caseId, long requestId, String checker) {
+        ReleaseApprovalRequest req = releaseRequests.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Unknown release request: " + requestId));
+        if (!req.getCaseId().equals(caseId)) {
+            throw new NotFoundException("Release request " + requestId + " does not belong to case " + caseId);
+        }
+        if (req.getStatus() != ReleaseRequestStatus.PENDING) {
+            throw new ConflictException("Release request " + requestId + " is already " + req.getStatus());
+        }
+        req.reject(checker);
+        ReleaseApprovalRequest saved = releaseRequests.saveAndFlush(req);
+        audit.record("RELEASE_REJECTED", checker, caseId, req.getAccountId(),
+                "Checker rejected release request #" + requestId + " originally made by " + req.getRequestedBy());
+        return saved;
+    }
+
     @Transactional
     public CaseResponse release(long caseId, long accountId) {
+        return release(caseId, accountId, "system");
+    }
+
+    @Transactional
+    public CaseResponse release(long caseId, long accountId, String actor) {
         FraudCase c = cases.findById(caseId).orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
         CaseAccount member = members.findById(new CaseAccountId(caseId, accountId))
                 .orElseThrow(() -> new NotFoundException("Account " + accountId + " is not in case " + caseId));
@@ -134,6 +259,8 @@ public class CaseService {
         }
         accounts.saveAndFlush(account);
 
+        audit.record("HOLD_RELEASED", actor, caseId, accountId,
+                "Released hold on account #" + accountId + " (case status: " + c.getStatus() + ")");
         return get(caseId);
     }
 

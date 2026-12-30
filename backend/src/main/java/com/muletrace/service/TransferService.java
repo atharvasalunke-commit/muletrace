@@ -21,37 +21,71 @@ public class TransferService {
     private final LedgerService ledger;
     private final RiskService riskService;
     private final CaseService cases;
+    private final AllowlistService allowlist;
+    private final AuditLogService audit;
+    private final RedisCounterService redisCounters;
+    private final TransferEventPublisher eventPublisher;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
 
     public TransferService(TransferWorker worker, LedgerService ledger, RiskService riskService,
-            CaseService cases, AccountRepository accounts, TransactionRepository transactions) {
+            CaseService cases, AllowlistService allowlist, AuditLogService audit,
+            RedisCounterService redisCounters, TransferEventPublisher eventPublisher,
+            AccountRepository accounts, TransactionRepository transactions) {
         this.cases = cases;
         this.worker = worker;
         this.ledger = ledger;
         this.riskService = riskService;
+        this.allowlist = allowlist;
+        this.audit = audit;
+        this.redisCounters = redisCounters;
+        this.eventPublisher = eventPublisher;
         this.accounts = accounts;
         this.transactions = transactions;
     }
 
     public TransactionResponse transfer(TransferRequest request) {
-        return worker.run(() -> process(request));
+        return transfer(request, null);
+    }
+
+    public TransactionResponse transfer(TransferRequest request, String idempotencyKey) {
+        return worker.run(() -> process(request, idempotencyKey));
     }
 
     /** Only call this on the worker thread. */
     TransactionResponse process(TransferRequest request) {
-        // committed here, before the slow model call
-        Transaction tx = ledger.record(request);
+        return process(request, null);
+    }
+
+    /** Only call this on the worker thread. */
+    TransactionResponse process(TransferRequest request, String idempotencyKey) {
+        // committed here (with row locks + idempotency key), before slow external calls
+        LedgerService.RecordResult recorded = ledger.record(request, idempotencyKey);
+        Transaction tx = recorded.transaction();
+        if (recorded.replayed()) {
+            return toResponse(tx, names());
+        }
+
         if (tx.getStatus() == TransactionStatus.COMPLETED && tx.getType() == TransactionType.TRANSFER) {
             Risk risk = riskService.assess(tx.getId());
             tx.setRiskScore(risk.score());
             tx = transactions.save(tx);
             if (risk.flagged()) {
-                cases.flag(tx, risk);
+                if (allowlist.isAllowlisted(tx.getFromAccountId())) {
+                    audit.record("ALLOWLIST_SKIP", "system", null, tx.getFromAccountId(),
+                            "Skipped alert on allowlisted account #" + tx.getFromAccountId()
+                                    + " (tx #" + tx.getId() + ", score " + risk.score() + ")");
+                } else {
+                    cases.flag(tx, risk);
+                }
             }
             cases.moneyArrived(tx.getToAccountId());
         }
-        return toResponse(tx, names());
+
+        TransactionResponse response = toResponse(tx, names());
+        redisCounters.record(tx);
+        eventPublisher.publish(response);
+        return response;
     }
 
     public List<TransactionResponse> after(long afterId) {

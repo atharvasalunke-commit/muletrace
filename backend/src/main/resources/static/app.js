@@ -1,27 +1,47 @@
-/* MuleTrace Dashboard — Obsidian Ledger UI with live Cytoscape.js graph polling every 2s */
+/* MuleTrace Dashboard — Obsidian Ledger UI
+ * Supports RBAC Sign-In (HTTP Basic in memory only), 3-Step Rollout Modes (SHADOW/COPILOT/AUTO_HOLD),
+ * Maker-Checker Release Approvals, Allowlist, Immutable Audit Log, and live Redis/Kafka telemetry.
+ */
 (() => {
   const POLL_MS = 2000;
   const MAX_FEED_ROWS = 60;
   const CASH_NODE_ID = "CASH_OUT";
 
+  const MODE_HINTS = {
+    SHADOW: "Shadow mode: logs alerts without freezing or holding ₹1",
+    COPILOT: "Co-pilot mode: waits for analyst 'Approve Hold' click",
+    AUTO_HOLD: "Auto-places temporary partial holds on flagged trails",
+  };
+
   const state = {
+    authHeader: null,
+    user: null, // { username, roles: [...] }
     afterId: 0,
     transactions: [],
     txById: new Set(),
     cases: [],
     selectedCaseId: null,
     selectedCase: null,
-    viewMode: "all", // "all" | "case"
+    viewMode: "all",
     autoSwitchedCaseId: null,
+    accountFilter: "all",
+    consoleTab: "transfers",
+    rolloutMode: "AUTO_HOLD",
+    approvals: [],
+    allowlist: [],
+    auditLogs: [],
+    systemStatus: null,
     polling: false,
     cy: null,
     toastTimer: null,
     layoutSig: "",
     pendingRelease: null,
-    accountFilter: "all", // "all" | "frozen" | "mule" | "held" | "victim"
   };
 
   const el = (id) => document.getElementById(id);
+  const hasRole = (role) => Boolean(state.user && (state.user.roles || []).includes("ROLE_" + role));
+  const isMaker = () => hasRole("MAKER") || hasRole("ADMIN");
+  const isChecker = () => hasRole("CHECKER") || hasRole("ADMIN");
 
   function formatINR(value) {
     const num = Number(value ?? 0);
@@ -51,9 +71,99 @@
     el("poll-label").textContent = text;
   }
 
+  function openLoginModal(errMsg = "") {
+    const modal = el("login-modal");
+    modal.classList.remove("hidden");
+    const errEl = el("login-error");
+    if (errMsg) {
+      errEl.textContent = errMsg;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+    }
+  }
+
+  function closeLoginModal() {
+    el("login-modal").classList.add("hidden");
+    el("login-error").classList.add("hidden");
+  }
+
+  function syncUserUI() {
+    const badge = el("user-badge");
+    const logoutBtn = el("btn-logout");
+    if (!state.user) {
+      badge.classList.add("hidden");
+      logoutBtn.classList.add("hidden");
+      return;
+    }
+    const shortRole = hasRole("ADMIN") ? "ADMIN" : hasRole("CHECKER") ? "CHECKER" : hasRole("MAKER") ? "MAKER" : "VIEWER";
+    badge.textContent = `${state.user.username} · ${shortRole}`;
+    badge.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
+
+    const canWrite = isMaker() || isChecker();
+    el("btn-start").disabled = !canWrite;
+    el("btn-scam").disabled = !canWrite;
+    el("btn-reset").disabled = !canWrite;
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.disabled = !isChecker();
+    });
+  }
+
+  async function apiFetch(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body) headers["Content-Type"] = "application/json";
+    if (state.authHeader) headers["Authorization"] = state.authHeader;
+
+    const res = await fetch(path, { ...options, headers });
+    if (res.status === 401) {
+      state.user = null;
+      state.authHeader = null;
+      syncUserUI();
+      setPollStatus("idle", "Sign in");
+      openLoginModal(options.fromLogin ? "Invalid username or password." : "Please sign in to continue.");
+      const err = new Error("Unauthorized");
+      err.status = 401;
+      throw err;
+    }
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = null; }
+    }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
   function syncViewToggle() {
     el("btn-view-all").classList.toggle("active", state.viewMode === "all");
     el("btn-view-case").classList.toggle("active", state.viewMode === "case");
+  }
+
+  function syncRolloutUI() {
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === state.rolloutMode);
+    });
+    el("mode-hint").textContent = MODE_HINTS[state.rolloutMode] || "";
+  }
+
+  function syncInfraUI() {
+    const s = state.systemStatus;
+    if (!s) return;
+    if (s.rolloutMode) {
+      state.rolloutMode = s.rolloutMode;
+      syncRolloutUI();
+    }
+    const rUp = s.redisStatus === "UP";
+    el("redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
+    el("redis-label").textContent = `Redis: ${s.redisStatus || "—"}`;
+    const kUp = Boolean(s.kafkaEnabled);
+    el("kafka-dot").className = "dot " + (kUp ? "dot-live" : "dot-idle");
+    el("kafka-label").textContent = kUp ? `Kafka: ${s.kafkaConsumedCount ?? 0} evts` : "Kafka: OFF";
   }
 
   function makeReasonIcon(index) {
@@ -80,22 +190,6 @@
       svg.appendChild(p);
     }
     return svg;
-  }
-
-  async function apiFetch(path, options = {}) {
-    const headers = options.body ? { "Content-Type": "application/json", ...(options.headers || {}) } : options.headers;
-    const res = await fetch(path, { ...options, headers });
-    const text = await res.text();
-    let data = null;
-    if (text) {
-      try { data = JSON.parse(text); } catch { data = null; }
-    }
-    if (!res.ok) {
-      const err = new Error((data && data.error) || `Request failed (${res.status})`);
-      err.status = res.status;
-      throw err;
-    }
-    return data;
   }
 
   function initGraph() {
@@ -127,76 +221,13 @@
             "height": 58,
           },
         },
-        {
-          selector: 'node[role="VICTIM"]',
-          style: {
-            "border-color": "#4d8eff",
-            "border-width": 2.5,
-            "width": 66,
-            "height": 66,
-          },
-        },
-        {
-          selector: 'node[role="SUSPECT_RELEASED"]',
-          style: {
-            "background-color": "#131c31",
-            "border-color": "#4edea3",
-            "border-width": 2.5,
-            "width": 76,
-            "height": 76,
-          },
-        },
-        {
-          selector: 'node[role="SUSPECT"]',
-          style: {
-            "background-color": "#1b141a",
-            "border-color": "#ffb4ab",
-            "border-width": 3,
-            "width": 82,
-            "height": 82,
-          },
-        },
-        {
-          selector: 'node[role="MULE_HELD"]',
-          style: {
-            "border-color": "#ffb95f",
-            "border-width": 2.5,
-            "width": 78,
-            "height": 78,
-          },
-        },
-        {
-          selector: 'node[role="MULE_CLEAR"]',
-          style: {
-            "border-color": "#8c909f",
-            "border-style": "dashed",
-            "border-width": 2,
-            "width": 66,
-            "height": 66,
-          },
-        },
-        {
-          selector: 'node[role="BLOCKED_TARGET"]',
-          style: {
-            "border-color": "#8c909f",
-            "border-width": 2,
-            "width": 60,
-            "height": 60,
-          },
-        },
-        {
-          selector: 'node[role="CASH_OUT"]',
-          style: {
-            "shape": "diamond",
-            "background-color": "#1e152a",
-            "border-color": "#c084fc",
-            "border-width": 2.5,
-            "color": "#e9d5ff",
-            "font-size": 9.5,
-            "width": 86,
-            "height": 58,
-          },
-        },
+        { selector: 'node[role="VICTIM"]', style: { "border-color": "#4d8eff", "border-width": 2.5, "width": 66, "height": 66 } },
+        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#131c31", "border-color": "#4edea3", "border-width": 2.5, "width": 76, "height": 76 } },
+        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#1b141a", "border-color": "#ffb4ab", "border-width": 3, "width": 82, "height": 82 } },
+        { selector: 'node[role="MULE_HELD"]', style: { "border-color": "#ffb95f", "border-width": 2.5, "width": 78, "height": 78 } },
+        { selector: 'node[role="MULE_CLEAR"]', style: { "border-color": "#8c909f", "border-style": "dashed", "border-width": 2, "width": 66, "height": 66 } },
+        { selector: 'node[role="BLOCKED_TARGET"]', style: { "border-color": "#8c909f", "border-width": 2, "width": 60, "height": 60 } },
+        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#1e152a", "border-color": "#c084fc", "border-width": 2.5, "color": "#e9d5ff", "font-size": 9.5, "width": 86, "height": 58 } },
         {
           selector: "edge",
           style: {
@@ -221,47 +252,10 @@
             "text-border-color": "#4b5568",
           },
         },
-        {
-          selector: 'edge[kind="SOURCE"]',
-          style: {
-            "width": 2.2,
-            "line-color": "#4d8eff",
-            "target-arrow-color": "#4d8eff",
-            "color": "#adc6ff",
-            "text-border-color": "#4d8eff",
-          },
-        },
-        {
-          selector: 'edge[kind="CASE"]',
-          style: {
-            "width": 2,
-            "line-color": "#ffb95f",
-            "target-arrow-color": "#ffb95f",
-            "color": "#ffb95f",
-            "text-border-color": "#ffb95f",
-          },
-        },
-        {
-          selector: 'edge[kind="WITHDRAWAL"]',
-          style: {
-            "width": 2,
-            "line-color": "#c084fc",
-            "target-arrow-color": "#c084fc",
-            "color": "#e9d5ff",
-            "text-border-color": "#c084fc",
-          },
-        },
-        {
-          selector: 'edge[kind="BLOCKED"]',
-          style: {
-            "width": 2,
-            "line-style": "dashed",
-            "line-color": "#ffb4ab",
-            "target-arrow-color": "#ffb4ab",
-            "color": "#ffb4ab",
-            "text-border-color": "#ffb4ab",
-          },
-        },
+        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.2, "line-color": "#4d8eff", "target-arrow-color": "#4d8eff", "color": "#adc6ff", "text-border-color": "#4d8eff" } },
+        { selector: 'edge[kind="CASE"]', style: { "width": 2, "line-color": "#ffb95f", "target-arrow-color": "#ffb95f", "color": "#ffb95f", "text-border-color": "#ffb95f" } },
+        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2, "line-color": "#c084fc", "target-arrow-color": "#c084fc", "color": "#e9d5ff", "text-border-color": "#c084fc" } },
+        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2, "line-style": "dashed", "line-color": "#ffb4ab", "target-arrow-color": "#ffb4ab", "color": "#ffb4ab", "text-border-color": "#ffb4ab" } },
       ],
     });
   }
@@ -269,19 +263,14 @@
   function buildNodeRole(accInfo, isBlockedTarget = false) {
     if (accInfo) {
       if (accInfo.role === "VICTIM") return "VICTIM";
-      if (accInfo.role === "SUSPECT") {
-        return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
-      }
-      if (accInfo.role === "MULE") {
-        return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
-      }
+      if (accInfo.role === "SUSPECT") return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
+      if (accInfo.role === "MULE") return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
     }
     return isBlockedTarget ? "BLOCKED_TARGET" : "NORMAL";
   }
 
   function renderGraph() {
     if (!state.cy) return;
-
     const caseDetail = state.selectedCase;
     const caseAccMap = new Map();
     const caseTxIds = new Set();
@@ -294,9 +283,7 @@
         if (acc.role === "SUSPECT") suspectIds.add(key);
         if (acc.role === "VICTIM") victimIds.add(key);
       }
-      for (const tr of caseDetail.transfers || []) {
-        caseTxIds.add(tr.id);
-      }
+      for (const tr of caseDetail.transfers || []) caseTxIds.add(tr.id);
     }
 
     const useCaseOnly = state.viewMode === "case" && caseDetail;
@@ -316,16 +303,11 @@
       const displayName = (info && info.name) || rawName || `#${key}`;
       const role = buildNodeRole(info, isBlockedTarget);
       let label = displayName;
-      if (info && info.role === "VICTIM") {
-        label += "\nACTIVE";
-      } else if (info && info.role === "SUSPECT") {
-        label += info.status === "FROZEN"
-          ? `\nFROZEN\n${formatINR(info.heldAmount)}`
-          : "\nACTIVE\nReleased";
+      if (info && info.role === "VICTIM") label += "\nACTIVE";
+      else if (info && info.role === "SUSPECT") {
+        label += info.status === "FROZEN" ? `\nFROZEN\n${formatINR(info.heldAmount)}` : "\nACTIVE\nReleased";
       } else if (info && info.role === "MULE") {
-        label += Number(info.heldAmount) > 0
-          ? `\nHeld ${formatINR(info.heldAmount)}`
-          : "\n₹0 held";
+        label += Number(info.heldAmount) > 0 ? `\nHeld ${formatINR(info.heldAmount)}` : "\n₹0 held";
       }
       nodesMap.set(key, { data: { id: key, label, role } });
     };
@@ -339,34 +321,22 @@
     };
 
     if (useCaseOnly) {
-      for (const acc of caseDetail.accounts || []) {
-        addNode(acc.id, acc.name);
-      }
+      for (const acc of caseDetail.accounts || []) addNode(acc.id, acc.name);
       for (const tr of caseDetail.transfers || []) {
         const fromId = String(tr.from);
         const toId = tr.type === "WITHDRAWAL" || tr.to == null ? CASH_NODE_ID : String(tr.to);
         addNode(fromId);
         addNode(toId);
-        const kind = edgeKind(tr, true);
         const lbl = tr.status === "BLOCKED" ? `BLOCKED ${formatINR(tr.amount)}` : formatINR(tr.amount);
-        edgesList.push({ data: { id: `tx-${tr.id}`, source: fromId, target: toId, label: lbl, kind } });
+        edgesList.push({ data: { id: `tx-${tr.id}`, source: fromId, target: toId, label: lbl, kind: edgeKind(tr, true) } });
         if (tr.status === "BLOCKED") blockedCount++; else completedCount++;
       }
-      // Show blocked attempts by the suspect right alongside the case trail
       for (const tx of state.transactions) {
         if (tx.status === "BLOCKED" && suspectIds.has(String(tx.from)) && !caseTxIds.has(tx.id)) {
           const fromId = String(tx.from);
           const toId = tx.to == null ? CASH_NODE_ID : String(tx.to);
           addNode(toId, tx.toName, true);
-          edgesList.push({
-            data: {
-              id: `tx-${tx.id}`,
-              source: fromId,
-              target: toId,
-              label: `BLOCKED ${formatINR(tx.amount)}`,
-              kind: "BLOCKED",
-            },
-          });
+          edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: `BLOCKED ${formatINR(tx.amount)}`, kind: "BLOCKED" } });
           blockedCount++;
         }
       }
@@ -376,9 +346,8 @@
         const toId = tx.type === "WITHDRAWAL" || tx.to == null ? CASH_NODE_ID : String(tx.to);
         addNode(fromId, tx.fromName);
         addNode(toId, tx.toName, tx.status === "BLOCKED");
-        const kind = edgeKind(tx, caseTxIds.has(tx.id));
         const lbl = tx.status === "BLOCKED" ? `BLOCKED ${formatINR(tx.amount)}` : formatINR(tx.amount);
-        edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: lbl, kind } });
+        edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: lbl, kind: edgeKind(tx, caseTxIds.has(tx.id)) } });
         if (tx.status === "BLOCKED") blockedCount++; else completedCount++;
       }
     }
@@ -391,13 +360,9 @@
         ? "Waiting for transfers…"
         : `${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`;
 
-    // Deterministic hierarchical layout for Selected Case (Victim -> Suspect -> Mules -> Cash Out, Blocked right)
     if (useCaseOnly) {
       const positions = new Map();
-      const victims = [];
-      const suspects = [];
-      const mules = [];
-      const blockedTargets = [];
+      const victims = [], suspects = [], mules = [], blockedTargets = [];
       for (const node of nodesMap.values()) {
         const r = node.data.role;
         if (r === "VICTIM") victims.push(node.data.id);
@@ -419,28 +384,22 @@
         positions.set(CASH_NODE_ID, { x: anchor ? anchor.x : 0, y: 405 });
       }
       for (const node of nodesMap.values()) {
-        if (!positions.has(node.data.id)) positions.set(node.data.id, { x: 0, y: 0 });
-        node.position = positions.get(node.data.id);
+        node.position = positions.get(node.data.id) || { x: 0, y: 0 };
       }
     }
 
     const elements = [...nodesMap.values(), ...edgesList];
     const sig = [...nodesMap.keys()].sort().join(",") + "|" + edgesList.map((e) => e.data.id).sort().join(",") + "|" + state.viewMode + "|" + (caseDetail ? caseDetail.id : "none");
-
     const needsLayout = elements.length > 0 && sig !== state.layoutSig;
     const savedPos = new Map();
-    if (!needsLayout && !useCaseOnly) {
-      state.cy.nodes().forEach((n) => savedPos.set(n.id(), { ...n.position() }));
-    }
+    if (!needsLayout && !useCaseOnly) state.cy.nodes().forEach((n) => savedPos.set(n.id(), { ...n.position() }));
 
     state.cy.batch(() => {
       state.cy.elements().remove();
       if (elements.length > 0) {
         if (!needsLayout && !useCaseOnly) {
           for (const elObj of elements) {
-            if (elObj.data && savedPos.has(elObj.data.id)) {
-              elObj.position = savedPos.get(elObj.data.id);
-            }
+            if (elObj.data && savedPos.has(elObj.data.id)) elObj.position = savedPos.get(elObj.data.id);
           }
         }
         state.cy.add(elements);
@@ -450,16 +409,9 @@
     if (needsLayout) {
       state.layoutSig = sig;
       state.cy.resize();
-      if (useCaseOnly) {
-        state.cy.fit(undefined, 44);
-      } else {
-        state.cy.layout({
-          name: "cose",
-          padding: 40,
-          nodeRepulsion: () => 9500,
-          idealEdgeLength: () => 125,
-          animate: false,
-        }).run();
+      if (useCaseOnly) state.cy.fit(undefined, 44);
+      else {
+        state.cy.layout({ name: "cose", padding: 40, nodeRepulsion: () => 9500, idealEdgeLength: () => 125, animate: false }).run();
         state.cy.fit(undefined, 38);
       }
     }
@@ -492,7 +444,10 @@
     el("kpi-withdrawn").textContent = formatINR(lost);
 
     const diff = src - (held + lost);
-    if (Math.abs(diff) < 0.01) {
+    if (c.status === "SHADOW_ALERT" || c.status === "PENDING_APPROVAL") {
+      checkEl.textContent = c.status === "SHADOW_ALERT" ? "Shadow mode: alert logged, ₹0 held" : "Co-pilot: awaiting Approve Hold";
+      checkEl.className = "kpi-sub mono check-released";
+    } else if (Math.abs(diff) < 0.01) {
       checkEl.textContent = `✓ ${formatINR(held)} + ${formatINR(lost)} = ${formatINR(src)}`;
       checkEl.className = "kpi-sub mono check-ok";
     } else if (diff > 0) {
@@ -515,7 +470,6 @@
       list.appendChild(p);
       return;
     }
-
     for (const c of state.cases) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -527,7 +481,6 @@
         renderKpis();
         renderGraph();
       });
-
       const left = document.createElement("div");
       const title = document.createElement("div");
       title.className = "case-item-title";
@@ -536,11 +489,9 @@
       meta.className = "case-item-meta";
       meta.textContent = `${c.status} · Score ${Number(c.riskScore).toFixed(2)} · Lost ${formatINR(c.withdrawnAmount)}`;
       left.append(title, meta);
-
       const amt = document.createElement("div");
       amt.className = "case-item-amt";
       amt.textContent = `${formatINR(c.heldAmount)} held`;
-
       btn.append(left, amt);
       list.appendChild(btn);
     }
@@ -558,17 +509,31 @@
     el("case-title").textContent = `Case #${c.id}`;
     const badge = el("case-status-badge");
     badge.textContent = c.status;
-    badge.className = "badge " + (c.status === "CLOSED" ? "badge-closed" : "badge-open");
+    badge.className = "badge " + (
+      c.status === "CLOSED" ? "badge-closed"
+        : c.status === "SHADOW_ALERT" ? "badge-shadow_alert"
+        : c.status === "PENDING_APPROVAL" ? "badge-pending_approval"
+        : "badge-open"
+    );
+
+    const banner = el("copilot-banner");
+    const canApproveHold = (c.status === "PENDING_APPROVAL" || c.status === "SHADOW_ALERT") && (isMaker() || isChecker());
+    banner.classList.toggle("hidden", c.status !== "PENDING_APPROVAL" && c.status !== "SHADOW_ALERT");
+    el("copilot-text").textContent = c.status === "SHADOW_ALERT"
+      ? "Shadow alert only — no funds were frozen or held."
+      : "Co-pilot mode — review the trail, then approve freeze & partial holds.";
+    el("btn-approve-hold").disabled = !canApproveHold;
 
     const consEl = el("case-conservation");
     const releasedAmt = Number(c.sourceAmount) - (Number(c.heldAmount) + Number(c.withdrawnAmount));
-    if (releasedAmt > 0.01) {
-      consEl.textContent =
-        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
+    if (c.status === "SHADOW_ALERT" || c.status === "PENDING_APPROVAL") {
+      consEl.textContent = `source ${formatINR(c.sourceAmount)} · lost ${formatINR(c.withdrawnAmount)} · ₹0 held (${c.status})`;
+      consEl.className = "conservation mono released";
+    } else if (releasedAmt > 0.01) {
+      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
       consEl.className = "conservation mono released";
     } else {
-      consEl.textContent =
-        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
       consEl.className = "conservation mono";
     }
     el("case-risk-val").textContent = Number(c.riskScore).toFixed(2);
@@ -589,21 +554,14 @@
     });
 
     const allAccounts = c.accounts || [];
-    const counts = {
-      all: allAccounts.length,
-      frozen: allAccounts.filter((a) => a.status === "FROZEN").length,
-      mule: allAccounts.filter((a) => a.role === "MULE").length,
-      held: allAccounts.filter((a) => Number(a.heldAmount) > 0).length,
-      victim: allAccounts.filter((a) => a.role === "VICTIM").length,
-    };
-    el("cnt-all").textContent = String(counts.all);
-    el("cnt-frozen").textContent = String(counts.frozen);
-    el("cnt-mule").textContent = String(counts.mule);
-    el("cnt-held").textContent = String(counts.held);
-    el("cnt-victim").textContent = String(counts.victim);
+    el("cnt-all").textContent = String(allAccounts.length);
+    el("cnt-frozen").textContent = String(allAccounts.filter((a) => a.status === "FROZEN").length);
+    el("cnt-mule").textContent = String(allAccounts.filter((a) => a.role === "MULE").length);
+    el("cnt-held").textContent = String(allAccounts.filter((a) => Number(a.heldAmount) > 0).length);
+    el("cnt-victim").textContent = String(allAccounts.filter((a) => a.role === "VICTIM").length);
 
     const activeFilter = state.accountFilter;
-    document.querySelectorAll(".filter-tab").forEach((tab) => {
+    document.querySelectorAll("#account-filters .filter-tab").forEach((tab) => {
       const isActive = tab.dataset.filter === activeFilter;
       tab.classList.toggle("active", isActive);
       tab.setAttribute("aria-selected", String(isActive));
@@ -620,18 +578,11 @@
     const tbody = el("case-accounts-body");
     tbody.replaceChildren();
     if (filtered.length === 0) {
-      const emptyLabels = {
-        frozen: "No frozen accounts in this case.",
-        mule: "No mule accounts in this case.",
-        held: "No accounts currently have held funds.",
-        victim: "No victim accounts in this case.",
-        all: "No accounts on this trail.",
-      };
       const tr = document.createElement("tr");
       const td = document.createElement("td");
       td.colSpan = 5;
       td.className = "muted-empty";
-      td.textContent = emptyLabels[activeFilter] || emptyLabels.all;
+      td.textContent = `No accounts match '${activeFilter}'.`;
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -667,12 +618,12 @@
 
       const tdAct = document.createElement("td");
       tdAct.className = "num";
-      if (acc.role !== "VICTIM" && (Number(acc.heldAmount) > 0 || acc.status === "FROZEN")) {
+      if (acc.role !== "VICTIM" && (Number(acc.heldAmount) > 0 || acc.status === "FROZEN") && (isMaker() || isChecker())) {
         const relBtn = document.createElement("button");
         relBtn.type = "button";
         relBtn.className = "btn btn-release";
-        relBtn.textContent = "Release";
-        relBtn.addEventListener("click", () => openReleaseModal(c.id, acc));
+        relBtn.textContent = isChecker() ? "Release" : "Request";
+        relBtn.addEventListener("click", () => openReleaseModal(c.id, acc, isChecker() ? "direct" : "request"));
         tdAct.appendChild(relBtn);
       }
 
@@ -681,11 +632,32 @@
     }
   }
 
+  function renderConsoleTabs() {
+    el("cnt-tx").textContent = String(state.transactions.length);
+    const pendingCount = state.approvals.filter((a) => a.status === "PENDING").length;
+    el("cnt-approvals").textContent = String(pendingCount);
+    el("cnt-allowlist").textContent = String(state.allowlist.length);
+    el("cnt-audit").textContent = String(state.auditLogs.length);
+
+    document.querySelectorAll(".console-tabs .filter-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === state.consoleTab);
+    });
+    ["transfers", "approvals", "allowlist", "audit"].forEach((name) => {
+      el("tab-" + name).classList.toggle("hidden", state.consoleTab !== name);
+    });
+
+    const subs = {
+      transfers: `${state.transactions.length} transactions loaded · newest first`,
+      approvals: `${pendingCount} pending Maker-Checker requests`,
+      allowlist: `${state.allowlist.length} verified employers/merchants skipped on salary day`,
+      audit: `Immutable MySQL append-only trail · ${state.auditLogs.length} recent events`,
+    };
+    el("console-sub").textContent = subs[state.consoleTab] || "";
+  }
+
   function renderFeed() {
-    el("feed-sub").textContent = `${state.transactions.length} transactions loaded · newest first`;
     const tbody = el("feed-body");
     tbody.replaceChildren();
-
     if (state.transactions.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
@@ -696,47 +668,161 @@
       tbody.appendChild(tr);
       return;
     }
-
-    const recent = state.transactions.slice(-MAX_FEED_ROWS).reverse();
-    for (const tx of recent) {
+    for (const tx of state.transactions.slice(-MAX_FEED_ROWS).reverse()) {
       const tr = document.createElement("tr");
-
-      const tdId = document.createElement("td");
-      tdId.className = "mono";
-      tdId.textContent = `#${tx.id}`;
-
-      const tdTime = document.createElement("td");
-      tdTime.className = "mono muted-text";
-      tdTime.textContent = formatTime(tx.createdAt);
-
-      const tdFrom = document.createElement("td");
-      tdFrom.className = "acct-name";
-      tdFrom.textContent = tx.fromName || `#${tx.from}`;
-
-      const tdTo = document.createElement("td");
-      tdTo.className = "acct-name";
-      tdTo.textContent = tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`);
-
-      const tdType = document.createElement("td");
-      tdType.className = "type-label";
-      tdType.textContent = tx.type;
-
-      const tdAmt = document.createElement("td");
-      tdAmt.className = "num mono";
-      tdAmt.textContent = formatINR(tx.amount);
-
-      const tdStatus = document.createElement("td");
-      const stBadge = document.createElement("span");
-      stBadge.className = "badge " + (tx.status === "BLOCKED" ? "badge-blocked" : "badge-completed");
-      stBadge.textContent = tx.status;
-      tdStatus.appendChild(stBadge);
-
-      const tdScore = document.createElement("td");
       const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
+      const cells = [
+        ["mono", `#${tx.id}`],
+        ["mono muted-text", formatTime(tx.createdAt)],
+        ["acct-name", tx.fromName || `#${tx.from}`],
+        ["acct-name", tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`)],
+        ["type-label", tx.type],
+        ["num mono", formatINR(tx.amount)],
+      ];
+      cells.forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+      const tdStatus = document.createElement("td");
+      const b = document.createElement("span");
+      b.className = "badge " + (tx.status === "BLOCKED" ? "badge-blocked" : "badge-completed");
+      b.textContent = tx.status;
+      tdStatus.appendChild(b);
+      const tdScore = document.createElement("td");
       tdScore.className = "num mono " + (high ? "score-high" : tx.riskScore == null ? "muted-text" : "");
       tdScore.textContent = tx.riskScore == null ? "—" : Number(tx.riskScore).toFixed(2);
+      tr.append(tdStatus, tdScore);
+      tbody.appendChild(tr);
+    }
+  }
 
-      tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore);
+  function renderApprovals() {
+    const tbody = el("approvals-body");
+    tbody.replaceChildren();
+    if (state.approvals.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 8;
+      td.className = "muted-empty";
+      td.textContent = "No Maker-Checker release requests yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const r of state.approvals) {
+      const tr = document.createElement("tr");
+      const cols = [
+        ["mono", `#${r.id}`],
+        ["mono", `#${r.caseId}`],
+        ["mono", `#${r.accountId}`],
+        ["acct-name", r.requestedBy],
+        ["muted-text", r.approvedBy || "—"],
+        ["", r.reason || "—"],
+      ];
+      cols.forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+      const tdSt = document.createElement("td");
+      const st = document.createElement("span");
+      st.className = "badge badge-" + String(r.status).toLowerCase();
+      st.textContent = r.status;
+      tdSt.appendChild(st);
+      const tdAct = document.createElement("td");
+      tdAct.className = "num";
+      if (r.status === "PENDING" && isChecker()) {
+        const pair = document.createElement("span");
+        pair.className = "act-pair";
+        const appBtn = document.createElement("button");
+        appBtn.type = "button";
+        appBtn.className = "btn btn-release";
+        appBtn.textContent = "Approve";
+        appBtn.disabled = state.user && state.user.username.toLowerCase() === String(r.requestedBy).toLowerCase();
+        appBtn.title = appBtn.disabled ? "Maker cannot approve their own request" : "Approve release";
+        appBtn.addEventListener("click", () => decideApproval(r.caseId, r.id, "approve"));
+        const rejBtn = document.createElement("button");
+        rejBtn.type = "button";
+        rejBtn.className = "btn btn-release btn-reject";
+        rejBtn.textContent = "Reject";
+        rejBtn.addEventListener("click", () => decideApproval(r.caseId, r.id, "reject"));
+        pair.append(appBtn, rejBtn);
+        tdAct.appendChild(pair);
+      }
+      tr.append(tdSt, tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderAllowlist() {
+    const tbody = el("allowlist-body");
+    tbody.replaceChildren();
+    el("allowlist-form").classList.toggle("hidden", !(isMaker() || isChecker()));
+    if (state.allowlist.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "muted-empty";
+      td.textContent = "No allowlisted employers or merchants yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const a of state.allowlist) {
+      const tr = document.createElement("tr");
+      [["mono", `#${a.accountId}`], ["", a.reason], ["acct-name", a.addedBy], ["mono muted-text", formatTime(a.createdAt)]].forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+      const tdAct = document.createElement("td");
+      tdAct.className = "num";
+      if (isMaker() || isChecker()) {
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "btn btn-release btn-reject";
+        rm.textContent = "Remove";
+        rm.addEventListener("click", () => removeAllowlist(a.accountId));
+        tdAct.appendChild(rm);
+      }
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderAudit() {
+    const tbody = el("audit-body");
+    tbody.replaceChildren();
+    if (state.auditLogs.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.className = "muted-empty";
+      td.textContent = "No audit events yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const l of state.auditLogs) {
+      const tr = document.createElement("tr");
+      [
+        ["mono", `#${l.id}`],
+        ["mono muted-text", formatTime(l.createdAt)],
+        ["type-label", l.eventType],
+        ["acct-name", l.actor],
+        ["mono", l.caseId ? `#${l.caseId}` : "—"],
+        ["mono", l.accountId ? `#${l.accountId}` : "—"],
+        ["", l.details],
+      ].forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
       tbody.appendChild(tr);
     }
   }
@@ -750,19 +836,25 @@
     try {
       state.selectedCase = await apiFetch(`/api/cases/${state.selectedCaseId}`);
       renderCaseDetail();
-    } catch {
-      state.selectedCase = null;
-      renderCaseDetail();
+    } catch (err) {
+      if (err.status !== 401) {
+        state.selectedCase = null;
+        renderCaseDetail();
+      }
     }
   }
 
   async function pollOnce() {
-    if (state.polling) return;
+    if (state.polling || !state.authHeader) return;
     state.polling = true;
     try {
-      const [newTxs, cases] = await Promise.all([
+      const [newTxs, cases, approvals, allowlist, auditLogs, sys] = await Promise.all([
         apiFetch(`/api/transactions?afterId=${state.afterId}`),
         apiFetch("/api/cases"),
+        apiFetch("/api/release-requests").catch(() => []),
+        apiFetch("/api/allowlist").catch(() => []),
+        apiFetch("/api/audit-logs").catch(() => []),
+        apiFetch("/api/system/status").catch(() => null),
       ]);
 
       if (Array.isArray(newTxs) && newTxs.length > 0) {
@@ -774,7 +866,6 @@
           if (tx.id > state.afterId) state.afterId = tx.id;
         }
       }
-
       if (Array.isArray(cases)) {
         state.cases = cases;
         if (state.cases.length === 0) {
@@ -783,29 +874,175 @@
         } else if (state.selectedCaseId == null || !state.cases.some((c) => c.id === state.selectedCaseId)) {
           state.selectedCaseId = state.cases[0].id;
         }
-        // Automatically focus the first newly flagged case once (user can toggle freely afterwards)
         if (state.selectedCaseId != null && state.autoSwitchedCaseId !== state.selectedCaseId) {
           state.autoSwitchedCaseId = state.selectedCaseId;
           state.viewMode = "case";
           syncViewToggle();
         }
       }
+      if (Array.isArray(approvals)) state.approvals = approvals;
+      if (Array.isArray(allowlist)) state.allowlist = allowlist;
+      if (Array.isArray(auditLogs)) state.auditLogs = auditLogs;
+      if (sys) state.systemStatus = sys;
 
-      if (state.selectedCaseId != null) {
-        await refreshSelectedCase();
-      } else {
-        renderCaseDetail();
-      }
+      if (state.selectedCaseId != null) await refreshSelectedCase();
+      else renderCaseDetail();
 
+      syncInfraUI();
       renderCasesList();
       renderKpis();
       renderFeed();
+      renderApprovals();
+      renderAllowlist();
+      renderAudit();
+      renderConsoleTabs();
       renderGraph();
       setPollStatus("live", "Live · 2s");
-    } catch {
-      setPollStatus("err", "Backend offline");
+    } catch (err) {
+      if (err.status !== 401) setPollStatus("err", "Backend offline");
     } finally {
       state.polling = false;
+    }
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const username = el("login-user").value.trim();
+    const password = el("login-pass").value;
+    state.authHeader = "Basic " + btoa(username + ":" + password);
+    try {
+      const me = await apiFetch("/api/auth/me", { fromLogin: true });
+      state.user = me;
+      syncUserUI();
+      closeLoginModal();
+      el("login-pass").value = "";
+      showToast(`Signed in as ${me.username}.`, "ok");
+      await pollOnce();
+    } catch {
+      // handled in apiFetch
+    }
+  }
+
+  function handleLogout() {
+    state.authHeader = null;
+    state.user = null;
+    syncUserUI();
+    setPollStatus("idle", "Sign in");
+    openLoginModal();
+  }
+
+  function openReleaseModal(caseId, acc, mode) {
+    state.pendingRelease = { caseId, accountId: acc.id, name: acc.name || `#${acc.id}`, mode };
+    const isSuspect = acc.role === "SUSPECT" && acc.status === "FROZEN";
+    el("release-modal-title").textContent = mode === "request"
+      ? `Request release for ${state.pendingRelease.name}?`
+      : isSuspect ? `Unfreeze & release ${state.pendingRelease.name}?` : `Release hold on ${state.pendingRelease.name}?`;
+    el("release-modal-summary").textContent = mode === "request"
+      ? `Submits a Maker-Checker release request for ${state.pendingRelease.name} (${formatINR(acc.heldAmount)} held). A different CHECKER must approve it.`
+      : `Lifts the ${formatINR(acc.heldAmount)} hold on ${state.pendingRelease.name} (${acc.role}) and logs it in the immutable audit trail.`;
+    el("release-reason-wrap").classList.toggle("hidden", mode !== "request");
+    el("release-reason").value = "";
+    el("release-confirm").textContent = mode === "request" ? "Submit Request" : "Confirm Release";
+    el("release-modal").classList.remove("hidden");
+  }
+
+  function closeReleaseModal() {
+    state.pendingRelease = null;
+    el("release-modal").classList.add("hidden");
+  }
+
+  async function confirmRelease() {
+    if (!state.pendingRelease) return;
+    const { caseId, accountId, name, mode } = state.pendingRelease;
+    const btn = el("release-confirm");
+    btn.disabled = true;
+    try {
+      if (mode === "request") {
+        const reason = el("release-reason").value.trim() || "Verified legitimate activity";
+        await apiFetch(`/api/cases/${caseId}/release-requests`, {
+          method: "POST",
+          body: JSON.stringify({ accountId, reason }),
+        });
+        showToast(`Release request submitted for ${name} (awaiting Checker).`, "ok");
+      } else {
+        const updated = await apiFetch(`/api/cases/${caseId}/release`, {
+          method: "POST",
+          body: JSON.stringify({ accountId }),
+        });
+        state.selectedCase = updated;
+        showToast(`Released hold on ${name}.`, "ok");
+      }
+      closeReleaseModal();
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function decideApproval(caseId, reqId, action) {
+    try {
+      await apiFetch(`/api/cases/${caseId}/release-requests/${reqId}/${action}`, { method: "POST" });
+      showToast(`Request #${reqId} ${action}d.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function setRolloutMode(mode) {
+    try {
+      const res = await apiFetch("/api/settings/rollout-mode", {
+        method: "PUT",
+        body: JSON.stringify({ mode }),
+      });
+      state.rolloutMode = res.mode;
+      syncRolloutUI();
+      showToast(`Rollout mode set to ${res.mode}.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function approveHold() {
+    if (!state.selectedCaseId) return;
+    try {
+      await apiFetch(`/api/cases/${state.selectedCaseId}/approve-hold`, { method: "POST" });
+      showToast(`Freeze & partial holds approved for Case #${state.selectedCaseId}.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function addAllowlist(e) {
+    e.preventDefault();
+    const accountId = Number(el("allowlist-account").value);
+    const reason = el("allowlist-reason").value.trim();
+    if (!accountId || !reason) return;
+    try {
+      await apiFetch("/api/allowlist", {
+        method: "POST",
+        body: JSON.stringify({ accountId, reason }),
+      });
+      el("allowlist-account").value = "";
+      el("allowlist-reason").value = "";
+      showToast(`Account #${accountId} allowlisted.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function removeAllowlist(accountId) {
+    try {
+      await apiFetch(`/api/allowlist/${accountId}`, { method: "DELETE" });
+      showToast(`Removed #${accountId} from allowlist.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
     }
   }
 
@@ -815,7 +1052,7 @@
       showToast("Normal traffic started.", "ok");
       await pollOnce();
     } catch (err) {
-      showToast(err.message, "error");
+      if (err.status !== 401) showToast(err.message, "error");
     }
   }
 
@@ -825,11 +1062,8 @@
       showToast("Scam scenario triggered — watching the trail…", "ok");
       setTimeout(pollOnce, 350);
     } catch (err) {
-      if (err.status === 409) {
-        showToast("Scam already ran since last reset — press Reset first.", "error");
-      } else {
-        showToast(err.message, "error");
-      }
+      if (err.status === 409) showToast("Scam already ran since last reset — press Reset first.", "error");
+      else if (err.status !== 401) showToast(err.message, "error");
     }
   }
 
@@ -849,55 +1083,10 @@
       syncViewToggle();
       el("case-report-text").classList.add("hidden");
       el("case-report-text").textContent = "";
-      renderCasesList();
-      renderCaseDetail();
-      renderKpis();
-      renderFeed();
-      renderGraph();
-      showToast("Demo data reset.", "ok");
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  }
-
-  function openReleaseModal(caseId, acc) {
-    state.pendingRelease = { caseId, accountId: acc.id, name: acc.name || `#${acc.id}` };
-    const isSuspect = acc.role === "SUSPECT" && acc.status === "FROZEN";
-    el("release-modal-title").textContent = isSuspect
-      ? `Unfreeze & release ${state.pendingRelease.name}?`
-      : `Release hold on ${state.pendingRelease.name}?`;
-    el("release-modal-summary").textContent = isSuspect
-      ? `This will lift the ${formatINR(acc.heldAmount)} hold and set ${state.pendingRelease.name} back to ACTIVE so transfers can resume (if not suspect in another open case).`
-      : `This will release the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingRelease.name} (${acc.role}) in Case #${caseId}.`;
-    el("release-modal").classList.remove("hidden");
-  }
-
-  function closeReleaseModal() {
-    state.pendingRelease = null;
-    el("release-modal").classList.add("hidden");
-  }
-
-  async function confirmRelease() {
-    if (!state.pendingRelease) return;
-    const { caseId, accountId, name } = state.pendingRelease;
-    const btn = el("release-confirm");
-    btn.disabled = true;
-    try {
-      const updated = await apiFetch(`/api/cases/${caseId}/release`, {
-        method: "POST",
-        body: JSON.stringify({ accountId }),
-      });
-      closeReleaseModal();
-      state.selectedCase = updated;
-      renderCaseDetail();
-      renderKpis();
-      renderGraph();
-      showToast(`Released hold on ${name}.`, "ok");
+      showToast("Demo data reset (immutable audit log preserved).", "ok");
       await pollOnce();
     } catch (err) {
-      showToast(err.message || "Release endpoint unavailable.", "error");
-    } finally {
-      btn.disabled = false;
+      if (err.status !== 401) showToast(err.message, "error");
     }
   }
 
@@ -912,35 +1101,48 @@
       reportEl.classList.remove("hidden");
       showToast("Case report generated.", "ok");
     } catch (err) {
-      showToast(err.message || "Report endpoint unavailable yet.", "error");
+      if (err.status !== 401) showToast(err.message || "Report endpoint unavailable yet.", "error");
     } finally {
       btn.disabled = false;
     }
   }
 
   function wireControls() {
+    el("login-form").addEventListener("submit", handleLogin);
+    el("btn-logout").addEventListener("click", handleLogout);
+    document.querySelectorAll("[data-user]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el("login-user").value = btn.dataset.user;
+        el("login-pass").focus();
+      });
+    });
+
     el("btn-start").addEventListener("click", handleStart);
     el("btn-scam").addEventListener("click", handleScam);
     el("btn-reset").addEventListener("click", handleReset);
     el("btn-report").addEventListener("click", handleReport);
+    el("btn-approve-hold").addEventListener("click", approveHold);
+    el("allowlist-form").addEventListener("submit", addAllowlist);
 
-    el("btn-view-all").addEventListener("click", () => {
-      state.viewMode = "all";
-      syncViewToggle();
-      renderGraph();
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setRolloutMode(btn.dataset.mode));
     });
-    el("btn-view-case").addEventListener("click", () => {
-      state.viewMode = "case";
-      syncViewToggle();
-      renderGraph();
-    });
-    el("btn-fit").addEventListener("click", () => {
-      if (state.cy) state.cy.fit(undefined, 40);
-    });
-    document.querySelectorAll(".filter-tab").forEach((tab) => {
+
+    el("btn-view-all").addEventListener("click", () => { state.viewMode = "all"; syncViewToggle(); renderGraph(); });
+    el("btn-view-case").addEventListener("click", () => { state.viewMode = "case"; syncViewToggle(); renderGraph(); });
+    el("btn-fit").addEventListener("click", () => { if (state.cy) state.cy.fit(undefined, 40); });
+
+    document.querySelectorAll("#account-filters .filter-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         state.accountFilter = tab.dataset.filter || "all";
         renderCaseDetail();
+      });
+    });
+
+    document.querySelectorAll(".console-tabs .filter-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.consoleTab = tab.dataset.tab || "transfers";
+        renderConsoleTabs();
       });
     });
 
@@ -951,9 +1153,7 @@
       if (e.target.id === "release-modal") closeReleaseModal();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !el("release-modal").classList.contains("hidden")) {
-        closeReleaseModal();
-      }
+      if (e.key === "Escape" && !el("release-modal").classList.contains("hidden")) closeReleaseModal();
     });
   }
 
@@ -961,7 +1161,8 @@
     initGraph();
     wireControls();
     syncViewToggle();
-    pollOnce();
+    syncRolloutUI();
+    openLoginModal();
     setInterval(pollOnce, POLL_MS);
   });
 })();

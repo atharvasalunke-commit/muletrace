@@ -16,13 +16,17 @@ public class SeedService implements ApplicationRunner {
     private final DataSource dataSource;
     private final JdbcClient jdbc;
     private final AccountRepository accounts;
+    private final SettingsService settings;
+    private final AuditLogService audit;
     private final TransactionTemplate transaction;
 
     public SeedService(DataSource dataSource, JdbcClient jdbc, AccountRepository accounts,
-            TransactionTemplate transaction) {
+            SettingsService settings, AuditLogService audit, TransactionTemplate transaction) {
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.accounts = accounts;
+        this.settings = settings;
+        this.audit = audit;
         this.transaction = transaction;
     }
 
@@ -33,13 +37,18 @@ public class SeedService implements ApplicationRunner {
         }
     }
 
-    /** DELETE, not TRUNCATE, so transaction ids are never reused. */
+    /** DELETE, not TRUNCATE, so transaction ids are never reused. audit_logs is immutable and kept. */
     public void reset() {
         transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM release_requests").update();
+            jdbc.sql("DELETE FROM idempotency_keys").update();
+            jdbc.sql("DELETE FROM allowlisted_accounts").update();
             jdbc.sql("DELETE FROM case_accounts").update();
             jdbc.sql("DELETE FROM fraud_cases").update();
             jdbc.sql("DELETE FROM transactions").update();
             seed();
+            settings.resetDefault();
+            audit.record("RESET", "system", null, null, "Demo balances and cases reset (audit trail preserved)");
         });
     }
 

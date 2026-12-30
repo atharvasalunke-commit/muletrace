@@ -74,6 +74,10 @@ public class FraudCase {
         }
     }
 
+    public void setStatus(CaseStatus status) {
+        this.status = status;
+    }
+
     public Long getId() {
         return id;
     }
