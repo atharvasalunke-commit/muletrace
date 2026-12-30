@@ -20,11 +20,13 @@ public class TransferService {
     private final TransferWorker worker;
     private final LedgerService ledger;
     private final RiskService riskService;
+    private final CaseService cases;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
 
     public TransferService(TransferWorker worker, LedgerService ledger, RiskService riskService,
-            AccountRepository accounts, TransactionRepository transactions) {
+            CaseService cases, AccountRepository accounts, TransactionRepository transactions) {
+        this.cases = cases;
         this.worker = worker;
         this.ledger = ledger;
         this.riskService = riskService;
@@ -41,8 +43,13 @@ public class TransferService {
         // committed here, before the slow model call
         Transaction tx = ledger.record(request);
         if (tx.getStatus() == TransactionStatus.COMPLETED && tx.getType() == TransactionType.TRANSFER) {
-            tx.setRiskScore(riskService.assess(tx.getId()).score());
+            Risk risk = riskService.assess(tx.getId());
+            tx.setRiskScore(risk.score());
             tx = transactions.save(tx);
+            if (risk.flagged()) {
+                cases.flag(tx, risk);
+            }
+            cases.moneyArrived(tx.getToAccountId());
         }
         return toResponse(tx, names());
     }

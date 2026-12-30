@@ -41,4 +41,7 @@ curl localhost:8080/api/transactions
 
 The model service is optional for the backend: see `ml-service/README.md`.
 
-Status: transfers, simulator, features and flagging work. Tracing and holds are next.
+The dashboard is at http://localhost:8080/.
+
+Status: the scam demo works end to end (42000 held, 8000 withdrawn). Releasing a hold and the
+case report are not built yet.

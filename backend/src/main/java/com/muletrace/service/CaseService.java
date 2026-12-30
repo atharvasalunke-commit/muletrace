@@ -1,0 +1,116 @@
+package com.muletrace.service;
+
+import com.muletrace.dto.CaseResponse;
+import com.muletrace.dto.CaseSummary;
+import com.muletrace.entity.Account;
+import com.muletrace.entity.CaseAccount;
+import com.muletrace.entity.CaseRole;
+import com.muletrace.entity.CaseStatus;
+import com.muletrace.entity.FraudCase;
+import com.muletrace.entity.Transaction;
+import com.muletrace.entity.TransactionStatus;
+import com.muletrace.repository.AccountRepository;
+import com.muletrace.repository.CaseAccountRepository;
+import com.muletrace.repository.FraudCaseRepository;
+import com.muletrace.repository.TransactionRepository;
+import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Opens cases, freezes and holds. Changes are only made from the transfer worker thread. */
+@Service
+public class CaseService {
+
+    private final FraudCaseRepository cases;
+    private final CaseAccountRepository members;
+    private final AccountRepository accounts;
+    private final TransactionRepository transactions;
+
+    public CaseService(FraudCaseRepository cases, CaseAccountRepository members, AccountRepository accounts,
+            TransactionRepository transactions) {
+        this.cases = cases;
+        this.members = members;
+        this.accounts = accounts;
+        this.transactions = transactions;
+    }
+
+    /** A flagged account that is already a suspect or mule in an open case updates that case. */
+    @Transactional
+    public void flag(Transaction trigger, Risk risk) {
+        List<FraudCase> open = cases.findByMember(trigger.getFromAccountId(),
+                List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN);
+        FraudCase fraudCase = open.isEmpty()
+                ? cases.save(new FraudCase(trigger, risk.score(), risk.reasons()))
+                : open.getFirst();
+        apply(fraudCase);
+    }
+
+    /** More money sent to a frozen suspect is traced too. */
+    @Transactional
+    public void moneyArrived(Long accountId) {
+        cases.findBySuspectAccountIdAndStatus(accountId, CaseStatus.OPEN).forEach(this::apply);
+    }
+
+    private void apply(FraudCase fraudCase) {
+        long suspect = fraudCase.getSuspectAccountId();
+        Tracer.Trace trace = trace(fraudCase);
+        trace.taint().forEach((accountId, amount) -> {
+            CaseRole role = accountId == suspect ? CaseRole.SUSPECT
+                    : trace.victims().contains(accountId) ? CaseRole.VICTIM : CaseRole.MULE;
+            BigDecimal held = role == CaseRole.VICTIM ? BigDecimal.ZERO : amount;
+            members.save(new CaseAccount(fraudCase.getId(), accountId, role, amount, held));
+        });
+        fraudCase.totals(trace.source(), trace.held(), trace.withdrawn());
+        cases.save(fraudCase);
+        members.flush();
+
+        for (CaseAccount member : members.findByCaseIdOrderByAccountId(fraudCase.getId())) {
+            if (member.getRole() == CaseRole.VICTIM) {
+                continue;
+            }
+            Account account = accounts.findById(member.getAccountId()).orElseThrow();
+            account.hold(members.totalHeld(member.getAccountId(), CaseStatus.OPEN));
+            if (member.getRole() == CaseRole.SUSPECT) {
+                account.freeze();
+            }
+        }
+    }
+
+    private Tracer.Trace trace(FraudCase fraudCase) {
+        List<Transaction> completed = transactions.findByStatusAndCreatedAtGreaterThanEqualOrderByIdAsc(
+                TransactionStatus.COMPLETED, fraudCase.getCreatedAt().minusHours(24));
+        return Tracer.trace(completed, fraudCase.getSuspectAccountId(), fraudCase.getTriggerTransactionId());
+    }
+
+    public List<CaseSummary> list() {
+        return cases.findAllByOrderByIdDesc().stream()
+                .map(c -> new CaseSummary(c.getId(), c.getStatus(), c.getRiskScore(), c.getSuspectAccountId(),
+                        accounts.findById(c.getSuspectAccountId()).orElseThrow().getHolderName(),
+                        c.getSourceAmount(), c.getHeldAmount(), c.getWithdrawnAmount(),
+                        c.getCreatedAt().toInstant(ZoneOffset.UTC)))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CaseResponse get(long id) {
+        FraudCase c = cases.findById(id).orElseThrow(() -> new NotFoundException("Unknown case: " + id));
+        // victim first, then the suspect, then the mules
+        List<CaseResponse.Member> people = members.findByCaseIdOrderByAccountId(id).stream()
+                .sorted(Comparator.comparing(CaseAccount::getRole))
+                .map(m -> {
+                    Account a = accounts.findById(m.getAccountId()).orElseThrow();
+                    return new CaseResponse.Member(a.getId(), a.getHolderName(), m.getRole(), a.getStatus(),
+                            m.getHeldAmount());
+                })
+                .toList();
+        List<CaseResponse.Transfer> moves = trace(c).carried().stream()
+                .map(t -> new CaseResponse.Transfer(t.getId(), t.getFromAccountId(), t.getToAccountId(),
+                        t.getAmount(), t.getType(), t.getStatus()))
+                .toList();
+        return new CaseResponse(c.getId(), c.getStatus(), c.getRiskScore(), c.getReasons(), c.getSourceAmount(),
+                c.getHeldAmount(), c.getWithdrawnAmount(), people, moves);
+    }
+}

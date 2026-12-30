@@ -42,6 +42,23 @@ public class Account {
         balance = balance.add(amount);
     }
 
+    public void freeze() {
+        status = AccountStatus.FROZEN;
+    }
+
+    /** Never more than the account actually has. */
+    public void hold(BigDecimal amount) {
+        heldAmount = amount.min(balance);
+    }
+
+    public AccountStatus getStatus() {
+        return status;
+    }
+
+    public BigDecimal getHeldAmount() {
+        return heldAmount;
+    }
+
     public Long getId() {
         return id;
     }

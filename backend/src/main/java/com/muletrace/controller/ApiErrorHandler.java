@@ -2,6 +2,7 @@ package com.muletrace.controller;
 
 import com.muletrace.service.BadRequestException;
 import com.muletrace.service.ConflictException;
+import com.muletrace.service.NotFoundException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -31,6 +32,12 @@ public class ApiErrorHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> unreadable() {
         return Map.of("error", "Request body is not valid JSON for this endpoint");
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Map<String, String> notFound(NotFoundException e) {
+        return Map.of("error", e.getMessage());
     }
 
     @ExceptionHandler(ConflictException.class)
