@@ -37,6 +37,8 @@ public class SeedService implements ApplicationRunner {
     public void reset() {
         transaction.executeWithoutResult(status -> {
             jdbc.sql("DELETE FROM allowlist").update();
+            jdbc.sql("DELETE FROM settings").update();
+            jdbc.sql("DELETE FROM idempotency_keys").update();
             // the activity log is kept
             jdbc.sql("DELETE FROM case_accounts").update();
             jdbc.sql("DELETE FROM fraud_cases").update();

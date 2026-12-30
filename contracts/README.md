@@ -5,9 +5,19 @@ Do not change a file or an expected value here without both teammates agreeing.
 
 ## Login
 
-Every page and API call needs a login. The browser uses the built-in page at `/login` (and
-`/logout` to leave); scripts use basic auth. Users: `staff` and `security`. Without a login
-the API answers 401. `POST /api/cases/{id}/release` needs `security`, otherwise it answers 403
+Every page and API call needs a login, except `/login`, `/register` and the two calls below.
+Anyone can register as `STAFF` or `SECURITY`; the role can never be changed. Login returns a
+JWT (8 hours), sent back as `Authorization: Bearer <token>` or, in a browser, as the
+`mt_token` cookie. Scripts may also use basic auth. `/logout` clears the cookie. Without a
+valid login the API answers 401.
+
+| Endpoint | Body | Response |
+|---|---|---|
+| POST /api/auth/register | `{"username":"asha","password":"...","role":"STAFF"}` | 201 `{"username":"asha","role":"STAFF"}`; 409 if taken |
+| POST /api/auth/login | `{"username":"asha","password":"..."}` | `{"token":"...","username":"asha","role":"STAFF"}` |
+| GET /api/me/dashboard | none | `{"username","role","title","widgets":[],"available":[]}` |
+| PUT /api/me/dashboard | `{"title":"...","widgets":["SUMMARY"]}` | same as GET |
+ `POST /api/cases/{id}/release` needs `security`, otherwise it answers 403
 with `error.json`.
 
 ## Conventions
@@ -40,11 +50,18 @@ Normal traffic never uses accounts 1 to 7, so the demo numbers stay exact.
 | GET /api/allowlist | any user | `[{"accountId":20,"name":"Employer","reason":"...","addedBy":"security","addedAt":"..."}]` |
 | POST /api/allowlist | security | `{"accountId":20,"reason":"Registered employer"}`; answers with the list |
 | DELETE /api/allowlist/{accountId} | security | `{"status":"REMOVED"}` |
+| GET /api/mode | any user | `{"mode":"AUTO_HOLD"}` or `{"mode":"SHADOW"}` |
+| PUT /api/mode | security | same shape; reset goes back to `AUTO_HOLD` |
+| POST /api/cases/{id}/dismiss | security | releases every account; same shape as `case-response.json` |
 | GET /api/counters | any user | `{"redis":"UP","accounts":[{"accountId":2,"name":"C","transfersOut":4,"receivers":4,"transfersIn":1,"payers":1}]}` |
 | GET /api/audit | any user | newest first: `[{"id":1,"at":"...","actor":"security","action":"RELEASE","detail":"..."}]` |
 
 A verified account is never flagged as a suspect, but scam money it receives is still held.
 Reset empties the list and keeps the log. The page for both is `/admin`.
+
+`POST /api/transfers` accepts an optional `Idempotency-Key` header (up to 100 characters). The
+same key with the same transfer returns the first result without paying again; with a
+different transfer it answers 409.
 
 ## Model service
 

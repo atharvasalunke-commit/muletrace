@@ -17,6 +17,8 @@ public class User {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    /** Set when the user is created; never updated. */
+    @Column(updatable = false)
     @Enumerated(EnumType.STRING)
     private UserRole role;
 

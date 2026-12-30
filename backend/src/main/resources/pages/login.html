@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuleTrace login</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+         background: radial-gradient(900px 500px at 50% -10%, #17233f, #0a0e17 70%);
+         color: #dfe2f0; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: 100%; max-width: 400px; background: #121826; border: 1px solid #2c3547;
+         border-radius: 16px; padding: 32px 28px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 20px; }
+  .mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+          background: #4d8eff; color: #fff; }
+  .sim { margin-left: auto; font-size: 11px; font-weight: 600; color: #ffb95f;
+         border: 1px solid rgba(255,185,95,.4); border-radius: 99px; padding: 2px 9px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: #9aa4b8; margin: 0 0 20px; }
+  label.field { display: block; font-size: 13px; color: #9aa4b8; margin-bottom: 14px; }
+  input[type=text], input[type=password] { width: 100%; margin-top: 5px; padding: 11px 12px; font: inherit;
+         color: #dfe2f0; background: #0d1220; border: 1px solid #2c3547; border-radius: 9px; }
+  input:focus { outline: 2px solid #4d8eff; outline-offset: -1px; }
+  .show { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #9aa4b8; margin-bottom: 18px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+  legend { font-size: 13px; color: #9aa4b8; margin-bottom: 6px; }
+  .role { display: flex; gap: 10px; border: 1px solid #2c3547; border-radius: 10px; padding: 11px 12px;
+          margin-bottom: 8px; cursor: pointer; }
+  .role:has(input:checked) { border-color: #4d8eff; background: rgba(77,142,255,.10); }
+  .role input { margin-top: 5px; }
+  .role small { display: block; color: #9aa4b8; }
+  button { width: 100%; padding: 12px; font: inherit; font-weight: 600; color: #fff; background: #3b7bea;
+           border: 0; border-radius: 9px; cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .5; cursor: wait; }
+  #message { color: #ffb4ab; min-height: 22px; margin: 12px 0 0; text-align: center; }
+  .switch { text-align: center; color: #9aa4b8; margin: 8px 0 0; }
+  a { color: #adc6ff; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><span class="mark">M</span>MuleTrace<span class="sim">SIMULATED DATA</span></div>
+  <h1>Log in</h1>
+  <p class="lead">Trace scam money and hold only what is tainted.</p>
+  <form id="form">
+    <label class="field">Username
+      <input type="text" id="username" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label class="field">Password
+      <input type="password" class="secret" id="password" autocomplete="current-password" required></label>
+    <label class="show"><input type="checkbox" id="show"> Show password</label>
+    <button id="submit">Log in</button>
+  </form>
+  <p id="message" role="alert"></p>
+  <p class="switch">New here? <a href="/register">Create an account</a></p>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const form = byId('form'), message = byId('message'), submit = byId('submit');
+
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  byId('show').onchange = () => document.querySelectorAll('.secret')
+      .forEach(input => input.type = byId('show').checked ? 'text' : 'password');
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    message.textContent = '';
+    submit.disabled = true;
+    try {
+      await post('/api/auth/login', { username: byId('username').value.trim(), password: byId('password').value });
+      location.href = '/me';
+    } catch (e) {
+      message.textContent = e.message;
+      submit.disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

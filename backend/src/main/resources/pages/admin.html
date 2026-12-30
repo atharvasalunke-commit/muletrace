@@ -10,7 +10,7 @@
   a { color: #7aa7ff; margin-right: 16px; }
   table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; }
   th, td { border-bottom: 1px solid #263047; padding: 8px; text-align: left; vertical-align: top; }
-  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
                   background: #141b2b; color: inherit; }
   button { cursor: pointer; }
   #message { min-height: 1.5em; color: #ffb4a8; }
@@ -18,9 +18,20 @@
 </head>
 <body>
 <main>
-  <p><a href="/">Dashboard</a><a href="/logout">Log out</a></p>
+  <p><a href="/">Live graph</a><a href="/me">My dashboard</a><a href="/logout">Log out</a></p>
   <h1>MuleTrace admin</h1>
   <p>All data is simulated.</p>
+
+  <h2>Mode</h2>
+  <p><select id="mode">
+       <option value="AUTO_HOLD">Auto hold: freeze and hold when flagged</option>
+       <option value="SHADOW">Shadow: only log what would be held</option>
+     </select>
+     Reset goes back to auto hold.</p>
+
+  <h2>Cases</h2>
+  <table><thead><tr><th>Case</th><th>Suspect</th><th>Status</th><th>Held</th><th></th></tr></thead>
+    <tbody id="cases"></tbody></table>
 
   <h2>Verified accounts</h2>
   <p>A verified account, such as an employer, is not flagged when it pays many people.
@@ -76,8 +87,22 @@
 
   async function load() {
     try {
-      const [accounts, log, live] = await Promise.all(
-        [call('/api/allowlist'), call('/api/audit'), call('/api/counters')]);
+      const [accounts, log, live, setting, cases] = await Promise.all([call('/api/allowlist'),
+        call('/api/audit'), call('/api/counters'), call('/api/mode'), call('/api/cases')]);
+      byId('mode').value = setting.mode;
+      byId('cases').replaceChildren(...cases.map(c => {
+        let action = '';
+        if (c.status === 'OPEN') {
+          action = document.createElement('button');
+          action.textContent = 'False alarm: release all';
+          action.onclick = () => {
+            if (confirm('Release every account in case ' + c.id + '?')) {
+              change('/api/cases/' + c.id + '/dismiss', { method: 'POST' });
+            }
+          };
+        }
+        return row(['#' + c.id, c.suspectName, c.status, '\u20B9' + c.heldAmount.toLocaleString('en-IN'), action]);
+      }));
       byId('redis').textContent = live.redis;
       byId('counters').replaceChildren(...live.accounts.map(c =>
         row([c.name, c.transfersOut, c.receivers, c.transfersIn, c.payers])));
@@ -93,6 +118,12 @@
       byId('message').textContent = e.message + ' - reload the page to log in again.';
     }
   }
+
+  byId('mode').onchange = () => change('/api/mode', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: byId('mode').value })
+  });
 
   byId('add').onsubmit = event => {
     event.preventDefault();

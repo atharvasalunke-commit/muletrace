@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My dashboard</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #0b0f19; color: #dde3ee; }
+  main { max-width: 900px; margin: auto; padding: 24px; }
+  a { color: #7aa7ff; margin-right: 16px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; }
+  th, td { border-bottom: 1px solid #263047; padding: 8px; text-align: left; vertical-align: top; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
+                  background: #141b2b; color: inherit; }
+  button { cursor: pointer; }
+  #message { min-height: 1.5em; color: #ffb4a8; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">Live graph</a><a href="/admin">Admin</a><a href="/logout">Log out</a></p>
+  <h1 id="title"></h1>
+  <p id="who"></p>
+  <div id="panels"></div>
+  <details>
+    <summary>Change my dashboard</summary>
+    <p><input id="name" maxlength="80" size="36"></p>
+    <div id="choices"></div>
+    <p><button id="save">Save</button></p>
+  </details>
+  <p id="message"></p>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const names = { SUMMARY: 'Summary', OPEN_CASES: 'Open cases', MY_ACTIVITY: 'My activity',
+                  LIVE_ACTIVITY: 'Live activity (Redis)', MY_RELEASES: 'My releases' };
+  let mine;
+
+  async function call(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => null);
+    if (response.status === 401) location.href = '/login';
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  // textContent, so that typed text is never read as HTML
+  function element(tag, text) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function table(head, rows) {
+    if (!rows.length) return element('p', 'Nothing yet.');
+    const t = element('table');
+    for (const [i, cells] of [head, ...rows].entries()) {
+      const tr = element('tr');
+      cells.forEach(c => tr.append(element(i ? 'td' : 'th', c)));
+      t.append(tr);
+    }
+    return t;
+  }
+
+  const rupees = n => '\u20B9' + n.toLocaleString('en-IN');
+  const when = at => new Date(at).toLocaleString();
+
+  async function panel(widget) {
+    if (widget === 'SUMMARY' || widget === 'OPEN_CASES') {
+      const cases = await call('/api/cases');
+      if (widget === 'SUMMARY') {
+        const total = key => cases.reduce((sum, c) => sum + c[key], 0);
+        return table(['Cases', 'Held now', 'Withdrawn'],
+                     [[cases.length, rupees(total('heldAmount')), rupees(total('withdrawnAmount'))]]);
+      }
+      return table(['Case', 'Suspect', 'Held'], cases.filter(c => c.status === 'OPEN')
+          .map(c => ['#' + c.id, c.suspectName, rupees(c.heldAmount)]));
+    }
+    if (widget === 'LIVE_ACTIVITY') {
+      const live = await call('/api/counters');
+      return table(['Account', 'Out', 'Receivers', 'In'],
+                   live.accounts.map(a => [a.name, a.transfersOut, a.receivers, a.transfersIn]));
+    }
+    let log = (await call('/api/audit')).filter(e => e.actor === mine.username);
+    if (widget === 'MY_RELEASES') log = log.filter(e => e.action === 'RELEASE');
+    return table(['Time', 'Action', 'Detail'], log.map(e => [when(e.at), e.action, e.detail]));
+  }
+
+  async function refresh() {
+    try {
+      const sections = await Promise.all(mine.widgets.map(async w => {
+        const section = element('section');
+        section.append(element('h2', names[w]), await panel(w));
+        return section;
+      }));
+      byId('panels').replaceChildren(...sections);
+    } catch (e) {
+      byId('message').textContent = e.message;
+    }
+  }
+
+  function show(dashboard) {
+    mine = dashboard;
+    byId('title').textContent = mine.title;
+    byId('who').textContent = 'Logged in as ' + mine.username + ' (' + mine.role.toLowerCase() + ')';
+    byId('name').value = mine.title;
+    byId('choices').replaceChildren(...mine.available.map(w => {
+      const label = element('label');
+      const box = element('input');
+      box.type = 'checkbox';
+      box.value = w;
+      box.checked = mine.widgets.includes(w);
+      label.append(box, ' ' + names[w]);
+      const line = element('p');
+      line.append(label);
+      return line;
+    }));
+    refresh();
+  }
+
+  byId('save').onclick = async () => {
+    byId('message').textContent = '';
+    try {
+      show(await call('/api/me/dashboard', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: byId('name').value,
+          widgets: [...byId('choices').querySelectorAll('input:checked')].map(b => b.value) })
+      }));
+    } catch (e) {
+      byId('message').textContent = e.message;
+    }
+  };
+
+  call('/api/me/dashboard').then(show);
+  setInterval(() => mine && refresh(), 3000);
+</script>
+</body>
+</html>

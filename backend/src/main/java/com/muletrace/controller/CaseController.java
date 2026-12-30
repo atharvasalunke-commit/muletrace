@@ -51,4 +51,10 @@ public class CaseController {
     public ReportResponse report(@PathVariable long id) {
         return worker.run(() -> reports.write(id));
     }
+
+    @PostMapping("/{id}/dismiss")
+    public CaseResponse dismiss(@PathVariable long id, Principal user) {
+        String name = user.getName();
+        return worker.run(() -> cases.dismiss(id, name));
+    }
 }

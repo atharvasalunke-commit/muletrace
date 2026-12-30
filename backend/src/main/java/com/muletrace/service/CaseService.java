@@ -60,6 +60,24 @@ public class CaseService {
         }
     }
 
+    /** What flag() would trace, without saving, freezing or holding anything. */
+    public Tracer.Trace preview(Transaction trigger, Risk risk) {
+        return trace(new FraudCase(trigger, risk.score(), risk.reasons()));
+    }
+
+    /** A false alarm: releases every account in the case at once. */
+    @Transactional
+    public CaseResponse dismiss(long caseId, String by) {
+        cases.findById(caseId).orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
+        for (CaseAccount member : members.findByCaseIdOrderByAccountId(caseId)) {
+            if (member.getRole() != CaseRole.VICTIM && !member.isReleased()) {
+                release(caseId, member.getAccountId(), by);
+            }
+        }
+        audit.add(by, "FALSE_ALARM", "Case " + caseId + " dismissed, every account released");
+        return get(caseId);
+    }
+
     /** More money sent to a frozen suspect is traced too. */
     @Transactional
     public void moneyArrived(Long accountId) {

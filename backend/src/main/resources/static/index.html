@@ -29,6 +29,8 @@
       <button class="btn btn-secondary" id="btn-start" type="button">Start Traffic</button>
       <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
       <button class="btn btn-ghost" id="btn-reset" type="button">Reset</button>
+      <a class="btn btn-secondary" href="/me" style="text-decoration:none">My dashboard</a>
+      <a class="btn btn-ghost" href="/logout" style="text-decoration:none">Log out</a>
     </div>
   </header>
 
@@ -42,7 +44,7 @@
       </div>
       <div class="modal-body">
         <p id="release-modal-summary"></p>
-        <p class="modal-note">Demo mode: no login required. In production, releasing a hold requires analyst authentication, maker-checker approval, and an immutable audit log.</p>
+        <p class="modal-note">Only a security officer can release a hold, and each release is logged. In production it would also need a second person to approve.</p>
       </div>
       <div class="modal-actions">
         <button class="btn btn-secondary" id="release-cancel" type="button">Cancel</button>

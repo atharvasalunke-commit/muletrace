@@ -4,7 +4,9 @@ import com.muletrace.dto.AllowlistEntry;
 import com.muletrace.dto.AllowlistRequest;
 import com.muletrace.dto.AuditEntry;
 import com.muletrace.dto.Counters;
+import com.muletrace.dto.ModeSetting;
 import com.muletrace.repository.AuditRepository;
+import com.muletrace.repository.SettingsRepository;
 import com.muletrace.service.AllowlistService;
 import com.muletrace.service.CounterService;
 import com.muletrace.service.TransferWorker;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,9 +32,11 @@ public class AdminController {
     private final AuditRepository audit;
     private final TransferWorker worker;
     private final CounterService counters;
+    private final SettingsRepository settings;
 
     public AdminController(AllowlistService allowlist, AuditRepository audit, TransferWorker worker,
-            CounterService counters) {
+            CounterService counters, SettingsRepository settings) {
+        this.settings = settings;
         this.counters = counters;
         this.allowlist = allowlist;
         this.audit = audit;
@@ -70,6 +75,21 @@ public class AdminController {
     @GetMapping("/api/counters")
     public Counters counters() {
         return counters.read();
+    }
+
+    @GetMapping("/api/mode")
+    public ModeSetting mode() {
+        return new ModeSetting(settings.mode());
+    }
+
+    @PutMapping("/api/mode")
+    public ModeSetting setMode(@Valid @RequestBody ModeSetting request, Principal user) {
+        String by = user.getName();
+        return worker.run(() -> {
+            settings.setMode(request.mode());
+            audit.add(by, "MODE", "Mode set to " + request.mode());
+            return request;
+        });
     }
 
     @GetMapping("/api/audit")

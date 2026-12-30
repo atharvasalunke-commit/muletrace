@@ -43,7 +43,7 @@ cd backend
 ./mvnw spring-boot:run                # the app, at http://localhost:8080
 ```
 
-Log in as `staff` (view and run the demo) or `security` (can also release holds). `/logout`
+You can also register your own user at `/register`. Log in as `staff` (view and run the demo) or `security` (can also release holds). `/logout`
 switches user.
 
 Then click **Start Traffic** and **Run Scam**. **Reset** restores the starting data.
@@ -67,6 +67,10 @@ The model service is optional: see [`ml-service/README.md`](ml-service/README.md
 
 An XGBoost model trained on a public IBM dataset is also called, but its score is only logged:
 it did not flag our scam pattern. See [`docs/challenges.md`](docs/challenges.md).
+
+At `/admin`, a security officer can also switch to **shadow mode** (alerts are logged and
+nothing is held) or mark a case as a **false alarm**, which releases every account in it. A
+payment sent twice with the same `Idempotency-Key` header is paid once.
 
 ## More scenarios
 

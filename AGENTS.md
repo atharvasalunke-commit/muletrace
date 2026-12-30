@@ -36,6 +36,8 @@ Edit only the folders your human owns.
 - Login with two roles, `staff` and `security`, was added on 30 Dec although the design lists
   it under "Not building". Only `security` can release a hold.
 
+- Since 30 Dec anyone can register as staff or security, with JWT logins and a dashboard per
+  user. Asked for by Atharva for the demo.
 - Redis was added on 30 Dec for the live counters only. The rule always reads MySQL.
 
 ## Stack
