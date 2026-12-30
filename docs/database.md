@@ -6,7 +6,6 @@ Crow's foot notation. A user's role is a column, set at registration and never u
 erDiagram
     users ||--|| dashboards : owns
     dashboards ||--o{ dashboard_widgets : shows
-    users ||--o{ user_banks : compares
 
     users {
         varchar username PK
@@ -24,13 +23,7 @@ erDiagram
         varchar widget PK
         int position
     }
-    user_banks {
-        bigint id PK
-        varchar username FK
-        varchar bank "unique per user and city"
-        varchar city
-    }
 ```
 
-What each user owns is their dashboard's title and panels, and the list of banks they compare. Cases and money are the bank's
-data and are shared by everyone.
+What each user owns is their dashboard's title and panels. Cases and money are the bank's data and
+are shared by everyone.

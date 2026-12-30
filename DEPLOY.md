@@ -36,7 +36,7 @@ Wait ~15 seconds for both to show **Online**.
 1. Click **+ Create → GitHub Repo → `atharvasalunke-commit/muletrace`**.
 2. Open the new service → **Settings → Source → Root Directory** → set to **`backend`**.
 3. Railway detects `backend/railway.toml` and builds with `eclipse-temurin:25-jdk` / `25-jre`.
-   - Flyway migrations `V1`–`V7` run automatically on first boot.
+   - The Flyway migrations run automatically on first boot.
    - `login-hero.mp4` (`3.74 MB`) is bundled inside the JAR automatically.
 4. Go to **Variables → Raw Editor** and paste (replace the 3 placeholder values with your own secrets, and match the exact service names `MySQL`, `Redis`, `ml-service` shown on your Railway canvas):
 

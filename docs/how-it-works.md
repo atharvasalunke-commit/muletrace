@@ -106,7 +106,6 @@ erDiagram
     accounts ||--o| allowlist : "may be verified"
     users ||--o| dashboards : owns
     dashboards ||--o{ dashboard_widgets : shows
-    users ||--o{ user_banks : compares
 
     accounts {
         bigint id PK
@@ -166,12 +165,6 @@ erDiagram
         varchar widget PK
         int position
     }
-    user_banks {
-        bigint id PK
-        varchar username FK
-        varchar bank
-        varchar city
-    }
 ```
 
 Tables with no foreign keys: `audit_log` (who did what; rows are only added), `settings` (auto
@@ -196,11 +189,11 @@ the browser in a `SameSite=Strict` cookie. Everyone who is logged in can use the
 | Address | What it does |
 |---|---|
 | `/login`, `/register` | Accounts |
-| `/` | Live dashboard: traffic, scam, reset, graph, cases, release, report |
+| `/` | Live dashboard, for the sample data or an uploaded file: payments, scam, reset, graph, cases, release, report |
 | `/me` | Your own choice of panels |
 | `/upload` | Check your own made-up data, or compare several banks |
 | `/results` | The file you just checked: pick a case, see its graph (one circle per account per bank) |
-| `/admin` | Mode, false alarms, verified accounts, audit log |
+| `/admin` | Security officers only: mode, false alarms, verified accounts, audit log |
 
 The dashboard asks the backend for news every 2 seconds. It does not use WebSocket.
 
@@ -215,15 +208,24 @@ account at another bank within 60 minutes**. Nothing from this check is saved un
 
 ## 10. Docker
 
-MySQL and Redis run in Docker during development. To put the site online, `backend/Dockerfile` and
+To put the site online, `backend/Dockerfile` and
 `ml-service/Dockerfile` build the two services; the steps are in `DEPLOY.md`.
+
+For development, MySQL (port 3308) and Redis run in containers, while
+the model and the backend run directly:
+
+```bash
+docker start muletrace-mysql muletrace-redis
+cd ml-service && .venv/bin/uvicorn app:app --port 8000
+cd backend && ./mvnw spring-boot:run
+```
 
 ## 11. Manual test list
 
 1. Open `/`. Without logging in you should land on `/login`.
 2. Register a staff user; log in; check that staff cannot release a hold.
-3. Log in as `security`. Press **Reset**, then **Start Traffic**: no case should appear.
-4. Press **Reset**, then **Run Scam**: one case, and source = held + withdrawn.
+3. Log in as `security`. Press **Reset**, then **Start normal payments**: no case should appear.
+4. Press **Reset**, then **Run a scam**: one case, and source = held + withdrawn.
 5. Release one mule's hold, then generate the case report.
 6. `/admin`: dismiss the case as a false alarm; read the audit log.
 7. `/upload`: tick a scenario marked "several banks", then **Fill with sample data** and **Check all

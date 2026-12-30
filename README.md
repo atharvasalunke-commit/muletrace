@@ -17,38 +17,97 @@ A victim pays ₹50,000 to account C, which splits it across mules. One mule wit
 The fourth split raises the alert: **₹42,000 is held, ₹8,000 is lost**, and C's next payment
 is blocked.
 
-## Run it
+## How to run it
 
-Needs Java 25 and Docker. Once, create the database with passwords you choose:
+You need **Git, Java 25, Docker** and, for the optional model, **Python 3.13 or newer**. The
+commands are for Linux, macOS or Git Bash on Windows. Start Docker before you begin.
+
+### First time only
+
+**1. Get the code**
 
 ```bash
-cat > backend/application-local.properties <<'END'   # git-ignored
+git clone https://github.com/atharvasalunke-commit/muletrace.git
+cd muletrace
+```
+
+**2. Choose your passwords.** This file stays on your computer; git ignores it. `STAFF_PASSWORD`
+and `SECURITY_PASSWORD` are for logging in to the site.
+
+```bash
+cat > backend/application-local.properties <<'END'
 DB_PASSWORD=choose-one
 STAFF_PASSWORD=choose-one-for-staff
 SECURITY_PASSWORD=choose-one-for-security
 END
+```
+
+**3. Create the database and Redis.** `MYSQL_PASSWORD` must be the same as `DB_PASSWORD` above.
+
+```bash
 docker run -d --name muletrace-mysql -p 127.0.0.1:3308:3306 \
   -e MYSQL_ROOT_PASSWORD=choose-another -e MYSQL_DATABASE=muletrace \
   -e MYSQL_USER=muletrace -e MYSQL_PASSWORD=choose-one mysql:8.4
 docker run -d --name muletrace-redis -p 127.0.0.1:6379:6379 redis:7-alpine
-# wait about 30 seconds, then create the test database
-docker exec muletrace-mysql mysql -uroot -pchoose-another -e \
-  "CREATE DATABASE muletrace_test; GRANT ALL ON muletrace_test.* TO 'muletrace'@'%'"
 ```
+
+Wait about 30 seconds for MySQL. The app creates its own tables and sample data.
+
+### Every time
+
+**4. Start the site**
 
 ```bash
-docker start muletrace-mysql muletrace-redis   # after a reboot
+docker start muletrace-mysql muletrace-redis
 cd backend
-./mvnw verify                         # tests
-./mvnw spring-boot:run                # the app, at http://localhost:8080
+./mvnw spring-boot:run
 ```
 
-You can also register your own user at `/register`. Log in as `staff` (view and run the demo) or `security` (can also release holds). `/logout`
-switches user.
+Leave it running, open **http://localhost:8080** and log in as `security` or `staff` with the
+password you chose. Type it yourself: the one already filled in is only an example. You can
+also create your own user at `/register`. Press `Ctrl+C` to stop the site.
 
-Then click **Start Traffic** and **Run Scam**. **Reset** restores the starting data.
+**5. Optional: start the model** in a second terminal, from the `muletrace` folder. Without it,
+scams are still caught and only the model score is missing.
 
-The model service is optional: see [`ml-service/README.md`](ml-service/README.md).
+```bash
+cd ml-service
+python3 -m venv .venv                          # first time only
+.venv/bin/pip install -r requirements.txt      # first time only
+.venv/bin/uvicorn app:app --port 8000
+```
+
+On Windows use `python` and `.venv/Scripts/` instead of `python3` and `.venv/bin/`.
+
+### Try it
+
+1. Press **Run a scam** and watch the graph. After about 10 seconds a case opens.
+2. Press **Start normal payments**: ordinary payments run and nothing is flagged.
+3. Open **Upload file**, tick a scenario marked "several banks", press **Fill with sample data**,
+   then **Check all banks together**.
+4. Log in as `security` to release money or open **Admin**. **Reset** starts again.
+
+### If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `release version 25 not supported` | `java -version` must say 25; install it or set `JAVA_HOME` |
+| `Communications link failure` | MySQL is not running or still starting: `docker start muletrace-mysql`, wait, try again |
+| `Access denied for user 'muletrace'` | `DB_PASSWORD` is not the password MySQL was created with |
+| `Port 8080 was already in use` | The site is already running in another terminal: stop that one |
+| Cannot log in | Use the password from `application-local.properties`, then restart the site |
+
+### Run the tests
+
+They need their own database, created once:
+
+```bash
+docker exec muletrace-mysql mysql -uroot -pchoose-another -e \
+  "CREATE DATABASE muletrace_test; GRANT ALL ON muletrace_test.* TO 'muletrace'@'%'"
+cd backend && ./mvnw verify
+```
+
+To put the site online, see [`DEPLOY.md`](DEPLOY.md).
 
 ## How it works
 
@@ -62,10 +121,10 @@ The model service is optional: see [`ml-service/README.md`](ml-service/README.md
 5. A person can release a hold that was wrong.
 6. A case report is written from the case data by a fixed template, not by AI.
 7. A security officer can mark an account as verified, such as an employer, so it is not
-   flagged. An activity log records who did what. Both are at http://localhost:8080/admin.
+   flagged. An activity log records who did what. Both are at `/admin`, for security only.
 8. Redis keeps live 24-hour activity counts, shown at `/admin`. The rule does not read them.
 
-An XGBoost model trained on a public IBM dataset is also called, but its score is only logged:
+An XGBoost model trained on a public IBM dataset is also called, but its score is only shown:
 it did not flag our scam pattern. See [`docs/challenges.md`](docs/challenges.md).
 
 At `/admin`, a security officer can also switch to **shadow mode** (alerts are logged and
@@ -75,9 +134,14 @@ payment sent twice with the same `Idempotency-Key` header is paid once.
 The amounts change on every scam run. For the exact numbers above, set
 `muletrace.simulator.random-amounts=false`.
 
-**Your own data:** `/upload` writes a prompt for an AI tool, takes the CSV it returns and
-can show it on the dashboard (replacing the sample data until a reset) or only preview it
-without saving anything.
+**Your own data:** **Upload file** writes a prompt for an AI tool and takes the CSV it returns.
+The result can replace the sample data on the live dashboard, or open on its own page, saved
+nowhere, with an HTML or CSV download.
+
+**Several banks:** one file can hold a section for each of 2 to 4 banks. Each bank is checked
+alone and then all together, so a mule who moves money between their own banks is caught.
+People are matched by name only. The bank names are real; everything under them is made up, and
+no bank is connected to this project.
 
 ## More scenarios
 
@@ -95,12 +159,14 @@ backend/scripts/employer-salaries.sh --verified   # the same, with the employer 
   not flagged.
 - An honest account that splits money the same way is flagged, and a person must release it.
 - Everything a suspect received in the last 24 hours is treated as scam money.
-- There are only two fixed users. A real bank would use its own staff login.
+- Anyone can register, even as a security officer, and everyone shares one dashboard. That is
+  for the demo only; a real bank would use its own staff login.
 - Following money between real banks would need them to share data.
 
 Detecting mule accounts is not new (RBI's MuleHunter.ai does it). Our focus is tracing the
 money and holding only part of a balance.
 
+- How everything works, with the database design: [`docs/how-it-works.md`](docs/how-it-works.md)
 - Design: [`docs/design.md`](docs/design.md)
 - API contracts: [`contracts/`](contracts/README.md)
 - Rules for the two AI agents: [`AGENTS.md`](AGENTS.md)
