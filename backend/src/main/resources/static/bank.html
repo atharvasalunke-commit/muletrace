@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MuleTrace Bank — Simulated UPI / Transfer App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b14;
+      --card: #121826;
+      --card-2: #192235;
+      --border: #2a354d;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --blue: #4d8eff;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+      --sans: "Inter", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top, #13203d 0%, var(--bg) 55%);
+      color: var(--text);
+      padding: 24px 16px 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .shell { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; }
+    .top {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 34px; height: 34px; border-radius: 9px;
+      display: grid; place-items: center; font-weight: 800; font-family: var(--mono);
+      background: linear-gradient(135deg, #2563eb, #0ea5e9); color: #fff;
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+    .brand p { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); }
+    .pill {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.1); color: var(--amber);
+      text-decoration: none;
+    }
+    .link-btn {
+      padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text); text-decoration: none;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,0.4);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .hidden { display: none !important; }
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      padding: 3px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border);
+    }
+    .seg button {
+      border: none; border-radius: 6px; padding: 8px; cursor: pointer;
+      background: transparent; color: var(--muted); font-weight: 600; font-size: 13px;
+    }
+    .seg button.active { background: var(--card-2); color: var(--text); }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    select, input {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; color: var(--text); font-size: 14px; font-family: var(--sans);
+    }
+    input[type="number"] { font-family: var(--mono); font-size: 18px; font-weight: 600; }
+    select:focus, input:focus { outline: none; border-color: var(--blue); }
+    .balance-box {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .bal-amt { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--green); }
+    .bal-meta { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+    .status-chip {
+      padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .st-active { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .st-frozen { background: rgba(251, 113, 133, 0.15); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+    .pay-btn {
+      width: 100%; border: none; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700;
+      cursor: pointer; color: #fff; background: linear-gradient(90deg, #2563eb, #0284c7);
+      transition: filter 0.15s ease;
+    }
+    .pay-btn.wd { background: linear-gradient(90deg, #7c3aed, #a21caf); }
+    .pay-btn:hover:not(:disabled) { filter: brightness(1.1); }
+    .pay-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .receipt {
+      padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5;
+      border: 1px solid var(--border); background: var(--card-2);
+    }
+    .receipt.ok { border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.08); }
+    .receipt.blocked { border-color: rgba(251, 113, 133, 0.55); background: rgba(244, 63, 94, 0.12); color: #fecdd3; }
+    .receipt.alert { border-color: rgba(251, 191, 36, 0.6); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .quick-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 5px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: #475569; }
+    .history { display: flex; flex-direction: column; gap: 8px; max-height: 210px; overflow-y: auto; }
+    .h-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-size: 12.5px;
+    }
+    .mono { font-family: var(--mono); }
+    .err { color: var(--rose); font-size: 12px; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="top">
+      <div class="brand">
+        <div class="mark">₹</div>
+        <div>
+          <h1>MuleTrace Bank <span class="pill">SIMULATED</span></h1>
+          <p>Send money and watch the live graph react</p>
+        </div>
+      </div>
+      <a class="link-btn" href="/">Live graph</a>
+    </div>
+
+    <!-- Transfer Card -->
+    <div class="card" id="app-card">
+      <div class="seg" role="tablist">
+        <button type="button" class="active" id="mode-transfer">Send Money (UPI)</button>
+        <button type="button" id="mode-withdraw">Withdraw Cash</button>
+      </div>
+
+      <label>From Account
+        <select id="from-acc"></select>
+      </label>
+
+      <div class="balance-box">
+        <div>
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Spendable Balance</div>
+          <div class="bal-amt" id="spendable">₹0</div>
+          <div class="bal-meta" id="bal-meta">Total ₹0 · Held ₹0</div>
+        </div>
+        <span class="status-chip st-active" id="acc-status">ACTIVE</span>
+      </div>
+
+      <label id="to-wrap">To Account
+        <select id="to-acc"></select>
+      </label>
+
+      <label>Amount (₹)
+        <input id="amount" type="number" min="1" step="0.01" value="8000" required />
+      </label>
+
+      <div class="quick-row">
+        <button type="button" class="chip" data-amt="50000">₹50,000</button>
+        <button type="button" class="chip" data-amt="8000">₹8,000</button>
+        <button type="button" class="chip" data-amt="5000">₹5,000</button>
+        <button type="button" class="chip" data-amt="1000">₹1,000</button>
+      </div>
+
+      <button class="pay-btn" id="pay-btn" type="button">Pay Now</button>
+
+      <div class="receipt hidden" id="receipt"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Recent Attempts</span>
+        <button type="button" class="chip" id="refresh-btn">Refresh Balances</button>
+      </div>
+      <div class="history" id="history">
+        <div style="font-size:12px;color:var(--muted);text-align:center;padding:8px">Send a transfer to see live MuleTrace response here.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      let txType = "TRANSFER";
+      let accounts = [];
+      const history = [];
+      const el = (id) => document.getElementById(id);
+      const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+      async function api(path, opts = {}) {
+        const headers = { ...(opts.headers || {}) };
+        if (opts.body) headers["Content-Type"] = "application/json";
+        const r = await fetch(path, { ...opts, headers });
+        const txt = await r.text();
+        let data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch {}
+        if (r.status === 401) location.href = "/login";
+        if (!r.ok) {
+          const e = new Error((data && data.error) || `HTTP ${r.status}`);
+          e.status = r.status;
+          throw e;
+        }
+        return data;
+      }
+
+      function updateBalanceBox() {
+        const id = Number(el("from-acc").value);
+        const a = accounts.find((x) => Number(x.id) === id);
+        if (!a) return;
+        const total = Number(a.balance || 0);
+        const held = Number(a.heldAmount || 0);
+        const spend = Math.max(0, total - held);
+        el("spendable").textContent = inr(spend);
+        el("bal-meta").textContent = `Total ${inr(total)} · Held ${inr(held)}`;
+        const chip = el("acc-status");
+        chip.textContent = a.status;
+        chip.className = "status-chip " + (a.status === "FROZEN" ? "st-frozen" : "st-active");
+      }
+
+      async function loadAccounts() {
+        const prevFrom = el("from-acc").value || "1";
+        const prevTo = el("to-acc").value || "2";
+        accounts = await api("/api/accounts");
+        const fromSel = el("from-acc");
+        const toSel = el("to-acc");
+        fromSel.replaceChildren();
+        toSel.replaceChildren();
+        accounts.forEach((a) => {
+          const label = `#${a.id} ${a.name} (${inr(Number(a.balance) - Number(a.heldAmount))} free${a.status === "FROZEN" ? " · FROZEN" : ""})`;
+          const o1 = new Option(label, String(a.id));
+          const o2 = new Option(`#${a.id} ${a.name}`, String(a.id));
+          fromSel.add(o1);
+          toSel.add(o2);
+        });
+        fromSel.value = prevFrom;
+        toSel.value = prevTo;
+        updateBalanceBox();
+      }
+
+      function renderHistory() {
+        const wrap = el("history");
+        wrap.replaceChildren();
+        history.slice(0, 10).forEach((h) => {
+          const row = document.createElement("div");
+          row.className = "h-row";
+          const left = document.createElement("span");
+          left.textContent = `#${h.id} ${h.fromName} → ${h.toName || "CASH OUT"} · ${inr(h.amount)}`;
+          const right = document.createElement("span");
+          right.className = "mono";
+          right.style.color = h.status === "BLOCKED" ? "var(--rose)" : (h.riskScore >= 0.8 ? "var(--amber)" : "var(--green)");
+          right.textContent = h.status === "BLOCKED" ? "BLOCKED" : (h.riskScore >= 0.8 ? `ALERT ${h.riskScore.toFixed(2)}` : "OK");
+          row.append(left, right);
+          wrap.appendChild(row);
+        });
+      }
+
+      async function submitTransfer() {
+        const btn = el("pay-btn");
+        btn.disabled = true;
+        const from = Number(el("from-acc").value);
+        const to = txType === "WITHDRAWAL" ? null : Number(el("to-acc").value);
+        const amount = Number(el("amount").value);
+        const box = el("receipt");
+        try {
+          const res = await api("/api/transfers", {
+            method: "POST",
+            headers: { "Idempotency-Key": `bank-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
+            body: JSON.stringify({ from, to, amount, type: txType }),
+          });
+          history.unshift(res);
+          renderHistory();
+          if (res.status === "BLOCKED") {
+            box.className = "receipt blocked";
+            box.textContent = `✕ BLOCKED (tx #${res.id}) — Account is FROZEN or lacks spendable balance (balance minus held money).`;
+          } else if (res.riskScore != null && res.riskScore >= 0.8) {
+            box.className = "receipt alert";
+            box.textContent = `⚠ ALERT FIRED (tx #${res.id}, score ${res.riskScore.toFixed(2)})! Suspect frozen & tainted funds traced — check the Fraud Ops screen!`;
+          } else {
+            box.className = "receipt ok";
+            box.textContent = `✓ ${res.type === "WITHDRAWAL" ? "Withdrawn" : "Sent"} ${inr(res.amount)} (tx #${res.id}, risk ${res.riskScore == null ? "—" : res.riskScore.toFixed(2)}).`;
+          }
+          box.classList.remove("hidden");
+          await loadAccounts();
+        } catch (err) {
+          box.className = "receipt blocked";
+          box.textContent = `✕ Error: ${err.message}`;
+          box.classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      document.querySelectorAll("[data-amt]").forEach((b) =>
+        b.addEventListener("click", () => { el("amount").value = b.dataset.amt; })
+      );
+      el("mode-transfer").addEventListener("click", () => {
+        txType = "TRANSFER";
+        el("mode-transfer").classList.add("active");
+        el("mode-withdraw").classList.remove("active");
+        el("to-wrap").classList.remove("hidden");
+        el("pay-btn").textContent = "Pay Now";
+        el("pay-btn").classList.remove("wd");
+      });
+      el("mode-withdraw").addEventListener("click", () => {
+        txType = "WITHDRAWAL";
+        el("mode-withdraw").classList.add("active");
+        el("mode-transfer").classList.remove("active");
+        el("to-wrap").classList.add("hidden");
+        el("pay-btn").textContent = "Withdraw Cash";
+        el("pay-btn").classList.add("wd");
+      });
+      el("from-acc").addEventListener("change", updateBalanceBox);
+      el("pay-btn").addEventListener("click", submitTransfer);
+      el("refresh-btn").addEventListener("click", loadAccounts);
+      loadAccounts();
+    })();
+  </script>
+</body>
+</html>

@@ -61,6 +61,7 @@ while one is running, or after all three, until a reset. Reset restarts case num
 | GET /api/mode | any user | `{"mode":"AUTO_HOLD"}` or `{"mode":"SHADOW"}` |
 | PUT /api/mode | security | same shape; reset goes back to `AUTO_HOLD` |
 | POST /api/cases/{id}/dismiss | security | releases every account; same shape as `case-response.json` |
+| GET /api/accounts | any user | `[{"id":2,"name":"C","balance":0.00,"heldAmount":0.00,"status":"ACTIVE"}]` |
 | GET /api/counters | any user | `{"redis":"UP","accounts":[{"accountId":2,"name":"C","transfersOut":4,"receivers":4,"transfersIn":1,"payers":1}]}` |
 | GET /api/audit | any user | newest first: `[{"id":1,"at":"...","actor":"security","action":"RELEASE","detail":"..."}]` |
 
