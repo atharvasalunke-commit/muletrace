@@ -68,7 +68,7 @@ public class SecurityConfig {
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         // Static dashboard shell loads so users can sign in or register
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/bank.html", "/styles.css", "/app.js", "/favicon.ico")
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css", "/app.js", "/favicon.ico")
                         .permitAll()
                         // Self-signup endpoint (restricted to VIEWER / MAKER roles only)
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
