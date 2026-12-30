@@ -1,4 +1,4 @@
-/* MuleTrace Dashboard — Obsidian Ledger UI
+/* MuleTrace Dashboard — Warm White & Beige Editorial Ledger (DESIGN.md)
  * Supports RBAC Sign-In (HTTP Basic in memory only), 3-Step Rollout Modes (SHADOW/COPILOT/AUTO_HOLD),
  * Maker-Checker Release Approvals, Allowlist, Immutable Audit Log, and live Redis telemetry.
  */
@@ -46,7 +46,16 @@
     pendingRelease: null,
     parsedTransfers: [],
     parsedCsv: "",
+    initialLoadDone: false,
+    freshTxIds: new Map(), // txId -> expiresAt ms (900ms warm flash)
+    prevKpis: { held: null, source: null, lost: null, cases: null },
+    edgeFlowRaf: null,
+    edgeFlowOffset: 0,
+    lastEdgeFlowTick: 0,
   };
+
+  const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hasFinePointer = () => window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
   const el = (id) => document.getElementById(id);
   const hasRole = (role) => Boolean(state.user && (state.user.roles || []).includes("ROLE_" + role));
@@ -238,29 +247,29 @@
           selector: "node",
           style: {
             "label": "data(label)",
-            "color": "#dfe2f0",
-            "font-family": "Inter, system-ui, sans-serif",
+            "color": "#1C1917",
+            "font-family": "Manrope, sans-serif",
             "font-size": 10.5,
-            "font-weight": 600,
+            "font-weight": 700,
             "line-height": 1.32,
             "text-wrap": "wrap",
             "text-max-width": 86,
             "text-valign": "center",
             "text-halign": "center",
-            "background-color": "#131c31",
+            "background-color": "#FFFFFF",
             "border-width": 2,
-            "border-color": "#64748b",
-            "width": 58,
-            "height": 58,
+            "border-color": "#8A7F72",
+            "width": 60,
+            "height": 60,
           },
         },
-        { selector: 'node[role="VICTIM"]', style: { "border-color": "#4d8eff", "border-width": 2.5, "width": 66, "height": 66 } },
-        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#131c31", "border-color": "#4edea3", "border-width": 2.5, "width": 76, "height": 76 } },
-        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#1b141a", "border-color": "#ffb4ab", "border-width": 3, "width": 82, "height": 82 } },
-        { selector: 'node[role="MULE_HELD"]', style: { "border-color": "#ffb95f", "border-width": 2.5, "width": 78, "height": 78 } },
-        { selector: 'node[role="MULE_CLEAR"]', style: { "border-color": "#8c909f", "border-style": "dashed", "border-width": 2, "width": 66, "height": 66 } },
-        { selector: 'node[role="BLOCKED_TARGET"]', style: { "border-color": "#8c909f", "border-width": 2, "width": 60, "height": 60 } },
-        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#1e152a", "border-color": "#c084fc", "border-width": 2.5, "color": "#e9d5ff", "font-size": 9.5, "width": 86, "height": 58 } },
+        { selector: 'node[role="VICTIM"]', style: { "background-color": "#FFFFFF", "border-color": "#575049", "border-width": 2.5, "width": 68, "height": 68 } },
+        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#ECFDF3", "border-color": "#067647", "border-width": 2.5, "color": "#054F31", "width": 78, "height": 78 } },
+        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#FEF2F2", "border-color": "#B42318", "border-width": 3, "color": "#7A1912", "width": 84, "height": 84 } },
+        { selector: 'node[role="MULE_HELD"]', style: { "background-color": "#FFFBEB", "border-color": "#B45309", "border-width": 2.5, "color": "#78350F", "width": 80, "height": 80 } },
+        { selector: 'node[role="MULE_CLEAR"]', style: { "background-color": "#F2ECE1", "border-color": "#8A7F72", "border-style": "dashed", "border-width": 2, "color": "#575049", "width": 68, "height": 68 } },
+        { selector: 'node[role="BLOCKED_TARGET"]', style: { "background-color": "#FFFFFF", "border-color": "#A3988A", "border-width": 2, "color": "#575049", "width": 62, "height": 62 } },
+        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#FFFFFF", "border-color": "#1C1917", "border-width": 2.5, "color": "#1C1917", "font-size": 9.5, "width": 88, "height": 60 } },
         {
           selector: "edge",
           style: {
@@ -268,29 +277,44 @@
             "target-arrow-shape": "triangle",
             "arrow-scale": 0.95,
             "width": 1.8,
-            "line-color": "#4b5568",
-            "target-arrow-color": "#4b5568",
+            "line-color": "#8A7F72",
+            "target-arrow-color": "#8A7F72",
             "label": "data(label)",
-            "font-family": "JetBrains Mono, ui-monospace, monospace",
+            "font-family": "JetBrains Mono, monospace",
             "font-size": 10,
-            "font-weight": 500,
-            "color": "#c2c6d6",
+            "font-weight": 600,
+            "color": "#1C1917",
             "text-rotation": "none",
             "text-background-shape": "roundrectangle",
-            "text-background-color": "#171c25",
+            "text-background-color": "#FFFFFF",
             "text-background-opacity": 0.96,
             "text-background-padding": 4,
             "text-border-width": 1,
-            "text-border-opacity": 0.65,
-            "text-border-color": "#4b5568",
+            "text-border-opacity": 0.9,
+            "text-border-color": "#DED4C3",
           },
         },
-        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.2, "line-color": "#4d8eff", "target-arrow-color": "#4d8eff", "color": "#adc6ff", "text-border-color": "#4d8eff" } },
-        { selector: 'edge[kind="CASE"]', style: { "width": 2, "line-color": "#ffb95f", "target-arrow-color": "#ffb95f", "color": "#ffb95f", "text-border-color": "#ffb95f" } },
-        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2, "line-color": "#c084fc", "target-arrow-color": "#c084fc", "color": "#e9d5ff", "text-border-color": "#c084fc" } },
-        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2, "line-style": "dashed", "line-color": "#ffb4ab", "target-arrow-color": "#ffb4ab", "color": "#ffb4ab", "text-border-color": "#ffb4ab" } },
+        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.4, "line-color": "#575049", "target-arrow-color": "#575049", "color": "#1C1917", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#A3988A" } },
+        { selector: 'edge[kind="CASE"]', style: { "width": 2.4, "line-color": "#B45309", "target-arrow-color": "#B45309", "color": "#92400E", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#D97706" } },
+        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2.2, "line-color": "#1C1917", "target-arrow-color": "#1C1917", "color": "#1C1917", "line-style": "dashed", "line-dash-pattern": [5, 5], "text-border-color": "#575049" } },
+        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2.2, "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": "#B42318", "target-arrow-color": "#B42318", "color": "#B42318", "text-border-color": "#F0A29A" } },
       ],
     });
+    startEdgeFlowLoop();
+  }
+
+  function startEdgeFlowLoop() {
+    if (prefersReducedMotion() || state.edgeFlowRaf) return;
+    const step = (ts) => {
+      state.edgeFlowRaf = requestAnimationFrame(step);
+      if (!state.cy || ts - state.lastEdgeFlowTick < 50) return;
+      state.lastEdgeFlowTick = ts;
+      const activeEdges = state.cy.edges('[kind="CASE"], [kind="SOURCE"], [kind="WITHDRAWAL"]');
+      if (activeEdges.length === 0) return;
+      state.edgeFlowOffset = (state.edgeFlowOffset + 1.2) % 28;
+      activeEdges.style("line-dash-offset", -state.edgeFlowOffset);
+    };
+    state.edgeFlowRaf = requestAnimationFrame(step);
   }
 
   function buildNodeRole(accInfo, isBlockedTarget = false) {
@@ -450,8 +474,21 @@
     }
   }
 
+  function tickKpi(id, nextVal, key) {
+    const node = el(id);
+    const prev = state.prevKpis[key];
+    state.prevKpis[key] = nextVal;
+    if (prev !== null && prev !== nextVal && !prefersReducedMotion()) {
+      node.classList.remove("kpi-tick");
+      void node.offsetWidth; // restart crisp 240ms numeric tick
+      node.classList.add("kpi-tick");
+    }
+  }
+
   function renderKpis() {
-    el("kpi-cases").textContent = String(state.cases.length);
+    const casesStr = String(state.cases.length);
+    el("kpi-cases").textContent = casesStr;
+    tickKpi("kpi-cases", casesStr, "cases");
     const c = state.selectedCase;
     const checkEl = el("kpi-check-sub");
     if (!c) {
@@ -460,6 +497,9 @@
       el("kpi-held").textContent = "₹0";
       el("kpi-held-sub").textContent = "Partial holds keep own funds usable";
       el("kpi-withdrawn").textContent = "₹0";
+      tickKpi("kpi-source", "₹0", "source");
+      tickKpi("kpi-held", "₹0", "held");
+      tickKpi("kpi-withdrawn", "₹0", "lost");
       checkEl.textContent = "Check: source = held + withdrawn";
       checkEl.className = "kpi-sub mono";
       el("kpi-risk-sub").textContent = "Threshold: 0.80";
@@ -470,11 +510,17 @@
     const lost = Number(c.withdrawnAmount);
     const pct = src > 0 ? Math.round((held / src) * 100) : 0;
 
-    el("kpi-source").textContent = formatINR(src);
+    const srcStr = formatINR(src);
+    const heldStr = formatINR(held);
+    const lostStr = formatINR(lost);
+    el("kpi-source").textContent = srcStr;
     el("kpi-source-sub").textContent = `Case #${c.id} · ${c.status}`;
-    el("kpi-held").textContent = formatINR(held);
+    el("kpi-held").textContent = heldStr;
     el("kpi-held-sub").textContent = `${pct}% protected · own funds stay usable`;
-    el("kpi-withdrawn").textContent = formatINR(lost);
+    el("kpi-withdrawn").textContent = lostStr;
+    tickKpi("kpi-source", srcStr, "source");
+    tickKpi("kpi-held", heldStr, "held");
+    tickKpi("kpi-withdrawn", lostStr, "lost");
 
     const diff = src - (held + lost);
     if (c.status === "SHADOW_ALERT" || c.status === "PENDING_APPROVAL") {
@@ -703,8 +749,13 @@
       tbody.appendChild(tr);
       return;
     }
+    const now = Date.now();
+    for (const [id, exp] of state.freshTxIds) {
+      if (exp <= now) state.freshTxIds.delete(id);
+    }
     for (const tx of state.transactions.slice(-MAX_FEED_ROWS).reverse()) {
       const tr = document.createElement("tr");
+      if (state.freshTxIds.has(tx.id)) tr.className = "tx-fresh";
       const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
       const cells = [
         ["mono", `#${tx.id}`],
@@ -893,14 +944,17 @@
       ]);
 
       if (Array.isArray(newTxs) && newTxs.length > 0) {
+        const exp = Date.now() + 950;
         for (const tx of newTxs) {
           if (!state.txById.has(tx.id)) {
             state.txById.add(tx.id);
             state.transactions.push(tx);
+            if (state.initialLoadDone) state.freshTxIds.set(tx.id, exp);
           }
           if (tx.id > state.afterId) state.afterId = tx.id;
         }
       }
+      state.initialLoadDone = true;
       if (Array.isArray(cases)) {
         state.cases = cases;
         if (state.cases.length === 0) {
@@ -1482,7 +1536,67 @@
     });
   }
 
+  function initCursorEffects() {
+    const layer = el("cursor-bg");
+    if (!layer || !hasFinePointer() || prefersReducedMotion()) return;
+
+    let targetX = window.innerWidth * 0.5;
+    let targetY = window.innerHeight * 0.3;
+    let curX = targetX;
+    let curY = targetY;
+    let active = false;
+    let rafId = null;
+
+    const tick = () => {
+      curX += (targetX - curX) * 0.12;
+      curY += (targetY - curY) * 0.12;
+      const nx = (curX / Math.max(window.innerWidth, 1)) - 0.5;
+      const ny = (curY / Math.max(window.innerHeight, 1)) - 0.5;
+      layer.style.setProperty("--cursor-x", `${curX.toFixed(1)}px`);
+      layer.style.setProperty("--cursor-y", `${curY.toFixed(1)}px`);
+      layer.style.setProperty("--drift-x", `${(-nx * 12).toFixed(2)}px`);
+      layer.style.setProperty("--drift-y", `${(-ny * 12).toFixed(2)}px`);
+
+      if (Math.abs(targetX - curX) > 0.25 || Math.abs(targetY - curY) > 0.25) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    const handlePointerMove = (e) => {
+      if (typeof e.clientX !== "number" || typeof e.clientY !== "number") return;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!active) {
+        active = true;
+        layer.style.setProperty("--spot-alpha", "1");
+      }
+      schedule();
+
+      const panel = e.target && e.target.closest ? e.target.closest(".panel") : null;
+      if (panel) {
+        const rect = panel.getBoundingClientRect();
+        panel.style.setProperty("--panel-x", `${(e.clientX - rect.left).toFixed(1)}px`);
+        panel.style.setProperty("--panel-y", `${(e.clientY - rect.top).toFixed(1)}px`);
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("mousemove", handlePointerMove, { passive: true });
+
+    document.addEventListener("pointerleave", () => {
+      active = false;
+      layer.style.setProperty("--spot-alpha", "0.35");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initCursorEffects();
     initGraph();
     wireControls();
     syncViewToggle();

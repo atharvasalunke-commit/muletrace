@@ -6,12 +6,19 @@
   <title>MuleTrace — Live Scam Trail Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
+  <!-- Single fixed cursor-reactive ambient dot-grid background -->
+  <div class="cursor-bg-layer" id="cursor-bg" aria-hidden="true">
+    <div class="cursor-dots-base"></div>
+    <div class="cursor-dots-lit"></div>
+    <div class="cursor-spotlight"></div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">M</div>
@@ -122,10 +129,19 @@
   </div>
 
   <main class="shell">
-    <!-- Rollout Mode & Live Infrastructure Bar -->
-    <section class="ops-bar" aria-label="Rollout mode and infrastructure status">
-      <div class="rollout-group">
-        <span class="section-cap inline-cap">Rollout Mode</span>
+    <!-- Asymmetric Editorial Header + Rollout Mode Control -->
+    <section class="intro-row reveal-band" style="--delay: 0ms" aria-label="Overview and rollout controls">
+      <div class="intro-copy">
+        <span class="eyebrow mono">FORENSIC LEDGER · INTRA-BANK TRACE</span>
+        <h1 class="hero-title">Hold only what is <span class="accent-text">tainted.</span></h1>
+        <p class="hero-lead">Real-time transfer surveillance that freezes the suspect account, places partial holds on downstream mules, and keeps innocent funds usable.</p>
+      </div>
+
+      <div class="ops-bar" aria-label="Rollout mode and infrastructure status">
+        <div class="ops-bar-top">
+          <span class="section-cap inline-cap">Rollout Mode</span>
+          <span class="infra-pill" id="redis-pill"><i class="dot dot-idle" id="redis-dot"></i><span class="mono" id="redis-label">Redis: —</span></span>
+        </div>
         <div class="segmented" role="group" aria-label="Rollout mode selector">
           <button class="seg-btn" data-mode="SHADOW" type="button" title="Log alerts only, never freeze">1. Shadow</button>
           <button class="seg-btn" data-mode="COPILOT" type="button" title="Wait for analyst Approve Hold click">2. Co-pilot</button>
@@ -133,14 +149,21 @@
         </div>
         <span class="ops-hint" id="mode-hint">Auto-places temporary partial holds on flagged trails</span>
       </div>
-      <div class="infra-pills">
-        <span class="infra-pill" id="redis-pill"><i class="dot dot-idle" id="redis-dot"></i><span class="mono" id="redis-label">Redis: —</span></span>
-      </div>
     </section>
 
-    <section class="kpis" aria-label="Case totals">
-      <article class="kpi-card">
-        <span class="kpi-accent accent-blue"></span>
+    <!-- Unified Full-Width Hairline Ledger KPI Strip (no 3 rounded cards in a row) -->
+    <section class="kpis reveal-band" style="--delay: 48ms" aria-label="Case totals">
+      <article class="kpi-cell kpi-held">
+        <span class="kpi-accent accent-safe"></span>
+        <div class="kpi-body">
+          <span class="kpi-label">Money Held (Saved)</span>
+          <strong class="kpi-value kpi-value-primary mono" id="kpi-held">₹0</strong>
+          <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
+        </div>
+      </article>
+
+      <article class="kpi-cell">
+        <span class="kpi-accent accent-brand"></span>
         <div class="kpi-body">
           <span class="kpi-label">Scam Source</span>
           <strong class="kpi-value mono" id="kpi-source">₹0</strong>
@@ -148,17 +171,8 @@
         </div>
       </article>
 
-      <article class="kpi-card kpi-held">
-        <span class="kpi-accent accent-green"></span>
-        <div class="kpi-body">
-          <span class="kpi-label">Money Held (Saved)</span>
-          <strong class="kpi-value mono" id="kpi-held">₹0</strong>
-          <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
-        </div>
-      </article>
-
-      <article class="kpi-card kpi-lost">
-        <span class="kpi-accent accent-rose"></span>
+      <article class="kpi-cell kpi-lost">
+        <span class="kpi-accent accent-danger"></span>
         <div class="kpi-body">
           <span class="kpi-label">Withdrawn (Lost)</span>
           <strong class="kpi-value mono" id="kpi-withdrawn">₹0</strong>
@@ -166,8 +180,8 @@
         </div>
       </article>
 
-      <article class="kpi-card">
-        <span class="kpi-accent accent-amber"></span>
+      <article class="kpi-cell">
+        <span class="kpi-accent accent-stone"></span>
         <div class="kpi-body">
           <span class="kpi-label">Flagged Cases</span>
           <strong class="kpi-value mono" id="kpi-cases">0</strong>
@@ -176,7 +190,7 @@
       </article>
     </section>
 
-    <section class="workspace">
+    <section class="workspace reveal-band" style="--delay: 96ms">
       <article class="panel graph-panel">
         <div class="panel-head">
           <div>
@@ -293,7 +307,7 @@
     </section>
 
     <!-- Bottom Tabbed Governance & Operations Console -->
-    <section class="panel feed-panel">
+    <section class="panel feed-panel reveal-band" style="--delay: 144ms">
       <div class="panel-head">
         <div class="console-tabs" role="tablist" aria-label="Operations console views">
           <button class="filter-tab active" data-tab="transfers" type="button" role="tab">Live Transfers <span class="tab-count" id="cnt-tx">0</span></button>
