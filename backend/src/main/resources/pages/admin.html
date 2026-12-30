@@ -3,74 +3,272 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MuleTrace admin</title>
+<title>MuleTrace — Security Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
 <style>
-  body { margin: 0; min-height: 100vh; color: #1C1917; font: 14px/1.5 "Manrope", sans-serif;
-         background-color: #FAF7F2;
-         background-image: radial-gradient(rgba(122,112,101,.20) 1px, transparent 1px);
-         background-size: 24px 24px; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 24px 48px; }
-  h1, h2 { font-family: "Bricolage Grotesque", sans-serif; letter-spacing: -0.025em; color: #3E2723; }
-  a { color: #B45309; margin-right: 16px; font-weight: 700; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  table { width: 100%; border-collapse: collapse; background: #FFFFFF; border: 1px solid #DED4C3; border-radius: 4px; overflow: hidden; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #DED4C3; }
-  th { background: #F2ECE1; color: #575049; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  input, select, button, textarea { font: inherit; padding: 8px 12px; border-radius: 4px; border: 1px solid #C9BCAA; background: #FFFFFF; color: #1C1917; }
-  button { cursor: pointer; background: #3E2723; border-color: #2A1916; color: #FFFDF9; font-weight: 700; }
-  button:hover { background: #B45309; border-color: #92400E; }
-  textarea { width: 100%; box-sizing: border-box; font: 13px/1.5 "JetBrains Mono", monospace; background: #FAF7F2; }
-  input[type=checkbox] { accent-color: #B45309; }
-  label { margin-right: 12px; }
-  #message { color: #B42318; font-weight: 600; }
-  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
-  .card { flex: 1; min-width: 160px; padding: 16px; background: #FFFFFF; border: 1px solid #DED4C3; border-top: 3px solid; border-radius: 4px; }
-  .card small { display: block; color: #7A7065; font-size: 12px; text-transform: uppercase; font-weight: 700; }
-  .card b { font: 800 28px "Bricolage Grotesque", sans-serif; }
-  .graph { height: 420px; margin: 16px 0; background: #FFFFFF; border: 1px solid #DED4C3; border-radius: 4px; }
+  :root {
+    --bg: #FAF7F2;
+    --surface-1: #FFFFFF;
+    --surface-2: #F2ECE1;
+    --surface-hover: #EAE2D3;
+    --border: #DED4C3;
+    --border-strong: #C9BCAA;
+    --text: #1C1917;
+    --text-secondary: #575049;
+    --text-muted: #7A7065;
+    --brown: #3E2723;
+    --brown-deep: #2A1916;
+    --accent: #B45309;
+    --accent-deep: #92400E;
+    --accent-wash: rgba(180, 83, 9, 0.085);
+    --accent-line: rgba(180, 83, 9, 0.36);
+    --safe: #067647;
+    --safe-wash: rgba(6, 118, 71, 0.08);
+    --safe-line: rgba(6, 118, 71, 0.30);
+    --danger: #B42318;
+    --danger-wash: rgba(180, 35, 24, 0.08);
+    --danger-line: rgba(180, 35, 24, 0.32);
+    --display: "Bricolage Grotesque", sans-serif;
+    --body: "Manrope", sans-serif;
+    --mono: "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); font: 14px/1.45 var(--body);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(620px circle at 18% 10%, rgba(180, 83, 9, 0.07), transparent 65%),
+      radial-gradient(rgba(122, 112, 101, 0.22) 1px, transparent 1px);
+    background-size: auto, 24px 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 30; min-height: 64px; padding: 8px 24px;
+    background: rgba(242, 236, 225, 0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center;
+    font: 800 16px var(--display); color: #FFFDF9; background: var(--brown); border: 1px solid var(--brown-deep);
+  }
+  .brand-title { font: 800 20px var(--display); letter-spacing: -0.03em; color: var(--brown); }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 3px;
+    font: 600 11px/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; border: 1px solid transparent;
+  }
+  .badge-sim { background: var(--accent-wash); border-color: var(--accent-line); color: var(--accent-deep); }
+  .badge-open { background: var(--danger-wash); border-color: var(--danger-line); color: var(--danger); }
+  .badge-closed { background: var(--safe-wash); border-color: var(--safe-line); color: var(--safe); }
+  .badge-action { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-secondary); }
+  .nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav a {
+    display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 4px;
+    font-size: 13px; font-weight: 600; color: var(--text-secondary); text-decoration: none;
+    border: 1px solid transparent; transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .nav a:hover { background: var(--surface-hover); color: var(--text); }
+  .nav a.active { background: var(--surface-1); border-color: var(--border-strong); color: var(--brown); font-weight: 700; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+  .hero {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr); gap: 24px; align-items: end;
+    padding-top: 8px;
+  }
+  .eyebrow { display: block; font: 600 12px var(--mono); letter-spacing: 0.08em; color: var(--accent-deep); margin-bottom: 6px; }
+  h1 { margin: 0; font: 800 clamp(32px, 4vw, 48px)/1.0 var(--display); letter-spacing: -0.035em; }
+  .lead { margin: 8px 0 0; color: var(--text-secondary); font-weight: 300; font-size: 15px; }
+
+  .mode-card {
+    background: var(--surface-1); border: 1px solid var(--border); border-top: 3px solid var(--safe);
+    border-radius: 4px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .mode-card[data-mode="SHADOW"] { border-top-color: var(--text-secondary); }
+  .mode-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .mode-top span { font: 700 12px var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .mode-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+    font: 700 11px var(--mono); letter-spacing: 0.04em;
+    background: var(--safe-wash); border: 1px solid var(--safe-line); color: var(--safe);
+  }
+  .mode-card[data-mode="SHADOW"] .mode-pill { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-secondary); }
+  .mode-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+  select#mode {
+    width: 100%; padding: 9px 12px; font: 600 13px var(--body);
+    background: var(--bg); border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text);
+  }
+  select#mode:focus { outline: none; border-color: var(--accent); background: var(--surface-1); }
+  .mode-note { margin: 0; font-size: 12px; color: var(--text-secondary); font-weight: 300; }
+
+  #message { margin: 0; color: var(--danger); font-weight: 600; font-size: 13px; min-height: 18px; }
+  #message:empty { display: none; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .panel-head {
+    padding: 14px 20px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .panel-head h2 { margin: 0; font: 800 18px var(--display); letter-spacing: -0.02em; color: var(--brown); }
+  .panel-sub { font: 600 12px var(--mono); color: var(--text-muted); }
+  .panel-intro { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); background: #FCFBF8; }
+  .panel-scroll { overflow-x: auto; max-height: 310px; overflow-y: auto; }
+
+  form#add {
+    padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--border);
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  form#add input {
+    padding: 8px 10px; font: inherit; font-size: 13px;
+    background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text);
+  }
+  #account { width: 128px; font-family: var(--mono); }
+  #reason { flex: 1; min-width: 180px; }
+  form#add input:focus { outline: none; border-color: var(--accent); }
+
+  button {
+    cursor: pointer; padding: 7px 14px; border-radius: 4px; font: 700 12px var(--body);
+    background: var(--brown); border: 1px solid var(--brown-deep); color: #FFFDF9;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  button:hover { background: var(--accent); border-color: var(--accent-deep); }
+  button.btn-danger-outline {
+    background: var(--surface-1); border-color: var(--danger-line); color: var(--danger);
+  }
+  button.btn-danger-outline:hover { background: var(--danger-wash); border-color: var(--danger); color: var(--danger); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th {
+    position: sticky; top: 0; z-index: 2; background: var(--surface-2); color: var(--text-secondary);
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--border-strong);
+  }
+  tbody tr:nth-child(even) { background: rgba(242, 236, 225, 0.34); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #F4EDE0; box-shadow: inset 3px 0 0 var(--accent); }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .redis-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+    background: var(--surface-1); border: 1px solid var(--border-strong); font: 700 11px var(--mono);
+  }
+  .bar-wrap { display: inline-flex; align-items: center; gap: 8px; }
+  .mini-bar { width: 44px; height: 6px; border-radius: 2px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+  .mini-fill { display: block; height: 100%; background: var(--brown); }
+  .mini-fill.hot { background: var(--danger); }
+
+  @media (max-width: 960px) {
+    .hero, .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mode-dot { animation: none; }
+  }
 </style>
 </head>
 <body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <span class="brand-mark">M</span>
+    <span class="brand-title">MuleTrace</span>
+    <span class="badge badge-sim">SIMULATED DATA</span>
+  </a>
+  <nav class="nav" aria-label="Primary navigation">
+    <a href="/">Live graph</a>
+    <a href="/me">My dashboard</a>
+    <a href="/upload">Upload data</a>
+    <a class="active" href="/admin">Admin</a>
+    <a href="/logout">Log out</a>
+  </nav>
+</header>
+
 <main>
-  <p><a href="/">Live graph</a><a href="/me">My dashboard</a><a href="/logout">Log out</a></p>
-  <h1>MuleTrace admin</h1>
-  <p>All data is simulated.</p>
+  <section class="hero">
+    <div>
+      <span class="eyebrow">SECURITY OFFICER CONSOLE · AUTO-REFRESH 3S</span>
+      <h1>Governance &amp; controls.</h1>
+      <p class="lead">Manage false-alarm releases, verified payroll allowlists, rollout safety mode, live Redis counters, and the activity log.</p>
+    </div>
 
-  <h2>Mode</h2>
-  <p><select id="mode">
-       <option value="AUTO_HOLD">Auto hold: freeze and hold when flagged</option>
-       <option value="SHADOW">Shadow: only log what would be held</option>
-     </select>
-     Reset goes back to auto hold.</p>
+    <div class="mode-card" id="mode-card" data-mode="AUTO_HOLD">
+      <div class="mode-top">
+        <span>Rollout Mode</span>
+        <span class="mode-pill"><i class="mode-dot" aria-hidden="true"></i><span id="mode-pill-text">GUARD ACTIVE</span></span>
+      </div>
+      <select id="mode" aria-label="Rollout mode">
+        <option value="AUTO_HOLD">02 Auto hold — freeze and hold when flagged</option>
+        <option value="SHADOW">01 Shadow — only log what would be held</option>
+      </select>
+      <p class="mode-note">Only a <strong>SECURITY</strong> officer can change mode. Reset restores Auto Hold.</p>
+    </div>
+  </section>
 
-  <h2>Cases</h2>
-  <table><thead><tr><th>Case</th><th>Suspect</th><th>Status</th><th>Held</th><th></th></tr></thead>
-    <tbody id="cases"></tbody></table>
+  <p id="message" role="alert"></p>
 
-  <h2>Verified accounts</h2>
-  <p>A verified account, such as an employer, is not flagged when it pays many people.
-     Only a security officer can change this list.</p>
-  <form id="add">
-    <input id="account" type="number" min="1" placeholder="Account id" required>
-    <input id="reason" placeholder="Why it is trusted" maxlength="200" size="36" required>
-    <button>Verify</button>
-  </form>
-  <p id="message"></p>
-  <table><thead><tr><th>Id</th><th>Name</th><th>Reason</th><th>Added by</th><th></th></tr></thead>
-    <tbody id="allowlist"></tbody></table>
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Cases</h2>
+        <span class="panel-sub" id="cases-count">0 cases</span>
+      </div>
+      <div class="panel-scroll">
+        <table>
+          <thead><tr><th>Case</th><th>Suspect</th><th>Status</th><th>Held</th><th></th></tr></thead>
+          <tbody id="cases"></tbody>
+        </table>
+      </div>
+    </div>
 
-  <h2>Live activity, last 24 hours</h2>
-  <p>Counted in Redis: <b id="redis">...</b></p>
-  <table><thead><tr><th>Account</th><th>Transfers out</th><th>Receivers</th><th>Transfers in</th><th>Payers</th></tr></thead>
-    <tbody id="counters"></tbody></table>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Verified accounts</h2>
+        <span class="panel-sub" id="allow-count">0 verified</span>
+      </div>
+      <p class="panel-intro">Verified accounts (e.g. employers) are skipped when paying many people. <strong>SECURITY</strong> role required.</p>
+      <form id="add">
+        <input id="account" type="number" min="1" placeholder="Account id" required>
+        <input id="reason" placeholder="Why it is trusted (e.g. Payroll)" maxlength="200" required>
+        <button type="submit">Verify</button>
+      </form>
+      <div class="panel-scroll">
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Reason</th><th>By</th><th></th></tr></thead>
+          <tbody id="allowlist"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 
-  <h2>Activity log</h2>
-  <table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
-    <tbody id="audit"></tbody></table>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Live activity · last 24 hours</h2>
+      <span class="redis-pill">Redis: <b id="redis">...</b></span>
+    </div>
+    <div class="panel-scroll">
+      <table>
+        <thead><tr><th>Account</th><th>Transfers out</th><th>Receivers</th><th>Transfers in</th><th>Payers</th></tr></thead>
+        <tbody id="counters"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Activity log</h2>
+      <span class="panel-sub" id="audit-count">0 events</span>
+    </div>
+    <div class="panel-scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
+        <tbody id="audit"></tbody>
+      </table>
+    </div>
+  </section>
 </main>
+
 <script>
   const byId = id => document.getElementById(id);
 
@@ -81,7 +279,6 @@
     return data;
   }
 
-  // textContent, so that typed text is never read as HTML
   function row(cells) {
     const tr = document.createElement('tr');
     for (const cell of cells) {
@@ -90,6 +287,32 @@
       tr.append(td);
     }
     return tr;
+  }
+
+  function badge(text, cls) {
+    const s = document.createElement('span');
+    s.className = 'badge ' + cls;
+    s.textContent = text;
+    return s;
+  }
+
+  function barCell(val, max, hot) {
+    const w = document.createElement('span');
+    w.className = 'bar-wrap mono';
+    const b = document.createElement('span');
+    b.className = 'mini-bar';
+    const f = document.createElement('span');
+    f.className = 'mini-fill' + (hot ? ' hot' : '');
+    f.style.width = Math.max(4, Math.min(100, (val / Math.max(1, max)) * 100)).toFixed(0) + '%';
+    b.append(f);
+    w.append(b, document.createTextNode(String(val)));
+    return w;
+  }
+
+  function syncModeCard(m) {
+    const card = byId('mode-card');
+    card.dataset.mode = m;
+    byId('mode-pill-text').textContent = m === 'SHADOW' ? 'OBSERVING · ₹0 HELD' : 'GUARD ACTIVE';
   }
 
   async function change(url, options) {
@@ -104,13 +327,20 @@
 
   async function load() {
     try {
-      const [accounts, log, live, setting, cases] = await Promise.all([call('/api/allowlist'),
-        call('/api/audit'), call('/api/counters'), call('/api/mode'), call('/api/cases')]);
+      const [accounts, log, live, setting, cases] = await Promise.all([
+        call('/api/allowlist'), call('/api/audit'), call('/api/counters'), call('/api/mode'), call('/api/cases')
+      ]);
       byId('mode').value = setting.mode;
+      syncModeCard(setting.mode);
+      byId('cases-count').textContent = cases.length + ' case(s)';
+      byId('allow-count').textContent = accounts.length + ' verified';
+      byId('audit-count').textContent = log.length + ' event(s)';
+
       byId('cases').replaceChildren(...cases.map(c => {
         let action = '';
         if (c.status === 'OPEN') {
           action = document.createElement('button');
+          action.className = 'btn-danger-outline';
           action.textContent = 'False alarm: release all';
           action.onclick = () => {
             if (confirm('Release every account in case ' + c.id + '?')) {
@@ -118,29 +348,35 @@
             }
           };
         }
-        return row(['#' + c.id, c.suspectName, c.status, '\u20B9' + c.heldAmount.toLocaleString('en-IN'), action]);
+        return row(['#' + c.id, c.suspectName, badge(c.status, c.status === 'OPEN' ? 'badge-open' : 'badge-closed'),
+          '\u20B9' + c.heldAmount.toLocaleString('en-IN'), action]);
       }));
       byId('redis').textContent = live.redis;
+      const maxOut = Math.max(1, ...live.accounts.map(c => c.transfersOut || 0));
       byId('counters').replaceChildren(...live.accounts.map(c =>
-        row([c.name, c.transfersOut, c.receivers, c.transfersIn, c.payers])));
+        row([c.name, barCell(c.transfersOut, maxOut, c.receivers >= 4), String(c.receivers), String(c.transfersIn), String(c.payers)])));
       byId('allowlist').replaceChildren(...accounts.map(a => {
         const button = document.createElement('button');
+        button.className = 'btn-danger-outline';
         button.textContent = 'Remove';
         button.onclick = () => change('/api/allowlist/' + a.accountId, { method: 'DELETE' });
-        return row([a.accountId, a.name, a.reason, a.addedBy, button]);
+        return row(['#' + a.accountId, a.name, a.reason, a.addedBy, button]);
       }));
       byId('audit').replaceChildren(...log.map(e =>
-        row([new Date(e.at).toLocaleString(), e.actor, e.action, e.detail])));
+        row([new Date(e.at).toLocaleTimeString([], { hour12: false }), e.actor, badge(e.action, 'badge-action'), e.detail])));
     } catch (e) {
-      byId('message').textContent = e.message + ' - reload the page to log in again.';
+      byId('message').textContent = e.message + ' — reload the page to log in again.';
     }
   }
 
-  byId('mode').onchange = () => change('/api/mode', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode: byId('mode').value })
-  });
+  byId('mode').onchange = () => {
+    syncModeCard(byId('mode').value);
+    change('/api/mode', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: byId('mode').value })
+    });
+  };
 
   byId('add').onsubmit = event => {
     event.preventDefault();

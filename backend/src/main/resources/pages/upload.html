@@ -3,61 +3,210 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Upload data</title>
-<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+<title>MuleTrace — Upload Data</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
 <style>
-  body { margin: 0; min-height: 100vh; color: #1C1917; font: 14px/1.5 "Manrope", sans-serif;
-         background-color: #FAF7F2;
-         background-image: radial-gradient(rgba(122,112,101,.20) 1px, transparent 1px);
-         background-size: 24px 24px; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 24px 48px; }
-  h1, h2 { font-family: "Bricolage Grotesque", sans-serif; letter-spacing: -0.025em; color: #3E2723; }
-  a { color: #B45309; margin-right: 16px; font-weight: 700; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  table { width: 100%; border-collapse: collapse; background: #FFFFFF; border: 1px solid #DED4C3; border-radius: 4px; overflow: hidden; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #DED4C3; }
-  th { background: #F2ECE1; color: #575049; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  input, select, button, textarea { font: inherit; padding: 8px 12px; border-radius: 4px; border: 1px solid #C9BCAA; background: #FFFFFF; color: #1C1917; }
-  button { cursor: pointer; background: #3E2723; border-color: #2A1916; color: #FFFDF9; font-weight: 700; }
-  button:hover { background: #B45309; border-color: #92400E; }
-  textarea { width: 100%; box-sizing: border-box; font: 13px/1.5 "JetBrains Mono", monospace; background: #FFFFFF; }
-  input[type=checkbox] { accent-color: #B45309; }
-  label { margin-right: 12px; }
-  #message { color: #B42318; font-weight: 600; }
-  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
-  .card { flex: 1; min-width: 160px; padding: 16px; background: #FFFFFF; border: 1px solid #DED4C3; border-top: 3px solid; border-radius: 4px; }
-  .card small { display: block; color: #7A7065; font-size: 12px; text-transform: uppercase; font-weight: 700; }
-  .card b { font: 800 28px "Bricolage Grotesque", sans-serif; }
-  .graph { height: 420px; margin: 16px 0; background: #FAF7F2; border: 1px solid #DED4C3; border-radius: 4px; }
+  :root {
+    --bg: #FAF7F2;
+    --surface-1: #FFFFFF;
+    --surface-2: #F2ECE1;
+    --surface-hover: #EAE2D3;
+    --border: #DED4C3;
+    --border-strong: #C9BCAA;
+    --text: #1C1917;
+    --text-secondary: #575049;
+    --text-muted: #7A7065;
+    --brown: #3E2723;
+    --brown-deep: #2A1916;
+    --accent: #B45309;
+    --accent-deep: #92400E;
+    --accent-wash: rgba(180, 83, 9, 0.085);
+    --accent-line: rgba(180, 83, 9, 0.36);
+    --safe: #067647;
+    --danger: #B42318;
+    --display: "Bricolage Grotesque", sans-serif;
+    --body: "Manrope", sans-serif;
+    --mono: "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); font: 14px/1.45 var(--body);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(620px circle at 84% 12%, rgba(180, 83, 9, 0.07), transparent 65%),
+      radial-gradient(rgba(122, 112, 101, 0.22) 1px, transparent 1px);
+    background-size: auto, 24px 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 30; min-height: 64px; padding: 8px 24px;
+    background: rgba(242, 236, 225, 0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center;
+    font: 800 16px var(--display); color: #FFFDF9; background: var(--brown); border: 1px solid var(--brown-deep);
+  }
+  .brand-title { font: 800 20px var(--display); letter-spacing: -0.03em; color: var(--brown); }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 3px;
+    font: 600 11px/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+    background: var(--accent-wash); border: 1px solid var(--accent-line); color: var(--accent-deep);
+  }
+  .nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav a {
+    display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 4px;
+    font-size: 13px; font-weight: 600; color: var(--text-secondary); text-decoration: none;
+    border: 1px solid transparent; transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .nav a:hover { background: var(--surface-hover); color: var(--text); }
+  .nav a.active { background: var(--surface-1); border-color: var(--border-strong); color: var(--brown); font-weight: 700; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+  .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding-top: 8px; }
+  .eyebrow { display: block; font: 600 12px var(--mono); letter-spacing: 0.08em; color: var(--accent-deep); margin-bottom: 6px; }
+  h1 { margin: 0; font: 800 clamp(32px, 4vw, 48px)/1.0 var(--display); letter-spacing: -0.035em; }
+  .lead { margin: 8px 0 0; max-width: 680px; color: var(--text-secondary); font-weight: 300; font-size: 15px; }
+
+  .workflow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+  .panel-head {
+    padding: 14px 20px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .panel-head h2 { margin: 0; font: 800 18px var(--display); letter-spacing: -0.02em; color: var(--brown); }
+  .step-tag { font: 700 11px var(--mono); letter-spacing: 0.06em; color: var(--accent-deep); }
+  .panel-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .controls-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 120px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+
+  input, select, textarea {
+    font: inherit; padding: 8px 10px; border-radius: 4px;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface-1); }
+  textarea { width: 100%; resize: vertical; font: 12.5px/1.5 var(--mono); flex: 1; min-height: 210px; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    cursor: pointer; padding: 9px 15px; border-radius: 4px; font: 700 13px var(--body);
+    background: var(--brown); border: 1px solid var(--brown-deep); color: #FFFDF9;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent-deep); }
+  button:disabled { opacity: 0.45; cursor: wait; }
+  button.btn-secondary { background: var(--surface-1); border-color: var(--border-strong); color: var(--text); }
+  button.btn-secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--text-muted); color: var(--text); }
+  button.btn-amber { background: var(--accent); border-color: var(--accent-deep); color: #FFFDF9; }
+  button.btn-amber:hover:not(:disabled) { background: var(--accent-deep); }
+  .hint { margin: 0; font-size: 12.5px; color: var(--text-secondary); font-weight: 300; }
+  #message { margin: 0; color: var(--danger); font-weight: 600; font-size: 13px; }
+  #message:empty { display: none; }
+
+  #result { display: flex; flex-direction: column; gap: 16px; }
+  #result:empty { display: none; }
+  .result-section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 4px; padding: 20px; }
+  .result-section h2 { margin: 0 0 6px; font: 800 22px var(--display); color: var(--brown); }
+  .cards {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--border-strong); border-radius: 4px; overflow: hidden; margin: 14px 0;
+  }
+  .card { padding: 16px 20px; background: var(--surface-1); border-top: 3px solid; border-right: 1px solid var(--border); }
+  .card:last-child { border-right: none; }
+  .card small { display: block; color: var(--text-muted); font-size: 11.5px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; }
+  .card b { font: 800 30px var(--display); font-variant-numeric: tabular-nums; }
+  .graph {
+    height: 400px; margin: 14px 0; border-radius: 4px; border: 1px solid var(--border);
+    background-color: var(--bg); background-image: radial-gradient(rgba(122,112,101,.24) 1px, transparent 1px); background-size: 24px 24px;
+  }
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 2px solid var(--border-strong); }
+  tbody tr:nth-child(even) { background: rgba(242,236,225,.34); }
+  tbody tr:last-child td { border-bottom: none; }
+
+  @media (max-width: 960px) {
+    .workflow-grid, .cards { grid-template-columns: 1fr; }
+    .card { border-right: none; border-bottom: 1px solid var(--border); }
+    .card:last-child { border-bottom: none; }
+  }
 </style>
 </head>
 <body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <span class="brand-mark">M</span>
+    <span class="brand-title">MuleTrace</span>
+    <span class="badge">SIMULATED DATA</span>
+  </a>
+  <nav class="nav" aria-label="Primary navigation">
+    <a href="/">Live graph</a>
+    <a href="/me">My dashboard</a>
+    <a class="active" href="/upload">Upload data</a>
+    <a href="/admin">Admin</a>
+    <a href="/logout">Log out</a>
+  </nav>
+</header>
+
 <main>
-  <p><a href="/">Live graph</a><a href="/me">My dashboard</a><a href="/logout">Log out</a></p>
-  <h1>Check your own data</h1>
-  <p>Use made-up data only. <b>Show on dashboard</b> replaces what is on the dashboard now; Reset there
-     brings the sample data back. <b>Only preview</b> saves nothing.</p>
-  <p>No file? <button id="sample">Use our sample data</button></p>
+  <section class="hero">
+    <div>
+      <span class="eyebrow">CUSTOM CSV ANALYZER · SYNTHETIC DATA ONLY</span>
+      <h1>Check your own data.</h1>
+      <p class="lead">Generate a realistic made-up CSV scenario with any AI tool, preview the scam trails and partial holds here, or load it straight onto the live dashboard.</p>
+    </div>
+    <button id="sample" class="btn-amber" type="button">Use Sample Data →</button>
+  </section>
 
-  <h2>1. Get a file from an AI tool</h2>
-  <p><label>Country <select id="country"></select></label>
-     <label>City <select id="city"></select></label>
-     <label>Story <select id="story"></select></label></p>
-  <textarea id="prompt" rows="12" readonly></textarea>
-  <p><button id="copy">Copy prompt</button> <button id="shuffle">Another variation</button></p>
-  <p>Paste it into ChatGPT, Claude or another AI tool, and copy what it sends back.</p>
+  <section class="workflow-grid">
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Generate a CSV prompt</h2>
+        <span class="step-tag">STEP 01</span>
+      </div>
+      <div class="panel-body">
+        <div class="controls-row">
+          <label class="field">Country <select id="country"></select></label>
+          <label class="field">City <select id="city"></select></label>
+          <label class="field">Story <select id="story"></select></label>
+        </div>
+        <textarea id="prompt" rows="11" readonly aria-label="Generated AI prompt"></textarea>
+        <div class="btn-row">
+          <button id="copy" type="button">Copy prompt</button>
+          <button id="shuffle" class="btn-secondary" type="button">Another variation</button>
+        </div>
+        <p class="hint">Paste the prompt into ChatGPT, Claude, or Gemini, then paste the CSV reply into Step 02.</p>
+      </div>
+    </article>
 
-  <h2>2. Upload it</h2>
-  <p><input type="file" id="file" accept=".csv,.txt,text/csv"></p>
-  <textarea id="csv" rows="10" placeholder="from,to,amount"></textarea>
-  <p><button id="load">Show on dashboard</button> <button id="analyze">Only preview</button></p>
-  <p><button id="saveData">Download my file</button> <button id="saveResult">Download results</button></p>
-  <p id="message"></p>
+    <article class="panel">
+      <div class="panel-head">
+        <h2>Upload &amp; trace CSV</h2>
+        <span class="step-tag">STEP 02</span>
+      </div>
+      <div class="panel-body">
+        <input type="file" id="file" accept=".csv,.txt,text/csv" aria-label="Upload CSV file">
+        <textarea id="csv" rows="10" placeholder="from,to,amount&#10;Asha,Ravi,50000&#10;Ravi,Mule1,10000"></textarea>
+        <div class="btn-row">
+          <button id="load" type="button">Show on dashboard</button>
+          <button id="analyze" class="btn-secondary" type="button">Only preview</button>
+          <button id="saveData" class="btn-secondary" type="button">Download my file</button>
+          <button id="saveResult" class="btn-secondary" type="button">Download results</button>
+        </div>
+        <p class="hint"><strong>Show on dashboard</strong> replaces current sample traffic; Reset on the live graph brings sample data back. <strong>Only preview</strong> saves nothing.</p>
+      </div>
+    </article>
+  </section>
+
+  <p id="message" role="alert"></p>
   <div id="result"></div>
 </main>
+
 <script>
   const byId = id => document.getElementById(id);
   const places = {
@@ -121,7 +270,7 @@ Rules:
     byId('prompt').select();
     try {
       await navigator.clipboard.writeText(byId('prompt').value);
-      byId('copy').textContent = 'Copied';
+      byId('copy').textContent = 'Copied!';
     } catch (e) {
       byId('copy').textContent = 'Press Ctrl+C';
     }
@@ -139,42 +288,44 @@ Rules:
     byId('csv').value = await file.text();
   };
 
-  // textContent only: names come from the uploaded file
-  function element(tag, text) {
+  function element(tag, text, cls) {
     const e = document.createElement(tag);
     if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
     return e;
   }
 
   function table(rows) {
     const t = element('table');
+    const thead = element('thead');
+    const tbody = element('tbody');
     rows.forEach((cells, i) => {
       const tr = element('tr');
       cells.forEach(c => tr.append(element(i ? 'td' : 'th', c)));
-      t.append(tr);
+      (i ? tbody : thead).append(tr);
     });
+    t.append(thead, tbody);
     return t;
   }
 
   const money = n => n.toLocaleString('en-IN');
 
   function card(label, value, colour) {
-    const box = element('div');
-    box.className = 'card';
+    const box = element('div', undefined, 'card');
     box.style.borderTopColor = colour;
-    box.append(element('small', label), element('b', money(value)));
+    const val = element('b', money(value));
+    val.style.color = colour === '#B45309' ? '#1C1917' : colour;
+    box.append(element('small', label), val);
     return box;
   }
 
   function cards(c) {
-    const row = element('div');
-    row.className = 'cards';
+    const row = element('div', undefined, 'cards');
     row.append(card('Scam source', c.stolen, '#B45309'), card('Money held (saved)', c.held, '#067647'),
                card('Withdrawn (lost)', c.lost, '#B42318'));
     return row;
   }
 
-  // the same colours as the live graph; accounts are numbered so a name can never clash with CASH OUT
   function draw(container, c) {
     if (!window.cytoscape) {
       container.textContent = 'The graph needs an internet connection.';
@@ -196,16 +347,17 @@ Rules:
     cytoscape({
       container,
       elements: [...nodes, ...[...edges.values()].map(e => ({ data: { ...e, label: money(e.total) } }))],
-      layout: { name: 'breadthfirst', directed: true, padding: 20,
+      layout: { name: 'breadthfirst', directed: true, padding: 24,
                 roots: c.accounts.filter(a => a.role === 'VICTIM').map(a => index.get(a.name)) },
       style: [
-        { selector: 'node', style: { label: 'data(label)', color: '#1C1917', 'font-size': 10, 'text-wrap': 'wrap',
-            'text-valign': 'center', width: 72, height: 72, 'background-color': '#FFFFFF', 'border-width': 2.5,
-            'border-color': n => colour[n.data('role')] } },
-        { selector: 'edge', style: { label: 'data(label)', color: '#1C1917', 'font-size': 10, width: 2,
-            'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'line-color': '#B45309',
-            'target-arrow-color': '#B45309', 'text-background-color': '#FFFFFF', 'text-background-opacity': 1,
-            'text-background-padding': 3 } }
+        { selector: 'node', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'Manrope, sans-serif',
+            'font-weight': 700, 'font-size': 10, 'text-wrap': 'wrap', 'text-valign': 'center', width: 74, height: 74,
+            'background-color': '#FFFFFF', 'border-width': 2.5, 'border-color': n => colour[n.data('role')] } },
+        { selector: 'edge', style: { label: 'data(label)', color: '#1C1917', 'font-family': 'JetBrains Mono, monospace',
+            'font-size': 10, width: 2.2, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
+            'line-color': '#B45309', 'target-arrow-color': '#B45309', 'text-background-color': '#FFFFFF',
+            'text-background-opacity': 0.96, 'text-background-padding': 4, 'text-border-width': 1,
+            'text-border-color': '#DED4C3' } }
       ]
     });
   }
@@ -213,21 +365,23 @@ Rules:
   function show(data) {
     const graphs = [];
     const found = data.cases.length ? data.cases.length + ' scam trail(s) found' : 'No scam pattern found';
-    byId('result').replaceChildren(element('h2', found),
-        element('p', data.payments + ' payments read, ' + data.blocked + ' blocked after a freeze.'),
-        ...data.cases.flatMap(c => {
-          const graph = element('div');
-          graph.className = 'graph';
-          graphs.push([graph, c]);
-          return [
-            element('h2', 'Suspect: ' + c.suspect),
-            element('p', c.reasons.join('. ') + '.'),
-            cards(c),
-            graph,
-            table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])])
-          ];
-        }));
-    // drawn after they are on the page, so that they have a size
+    const summary = element('div', undefined, 'result-section');
+    summary.append(element('h2', found),
+        element('p', data.payments + ' payments read · ' + data.blocked + ' blocked after a freeze.', 'hint'));
+    const sections = [summary, ...data.cases.map(c => {
+      const box = element('div', undefined, 'result-section');
+      const graph = element('div', undefined, 'graph');
+      graphs.push([graph, c]);
+      box.append(
+        element('h2', 'Suspect: ' + c.suspect),
+        element('p', c.reasons.join('. ') + '.', 'hint'),
+        cards(c),
+        graph,
+        table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])])
+      );
+      return box;
+    })];
+    byId('result').replaceChildren(...sections);
     graphs.forEach(([graph, c]) => draw(graph, c));
   }
 
@@ -243,7 +397,6 @@ Rules:
     return data;
   }
 
-  // one action at a time, so a double click cannot load twice
   async function run(action) {
     const buttons = ['load', 'analyze', 'sample', 'saveData', 'saveResult'].map(byId);
     buttons.forEach(b => b.disabled = true);
@@ -268,7 +421,6 @@ Rules:
     location.href = '/';
   });
 
-  // made in the browser, so the server keeps no copy
   function download(name, text) {
     const link = element('a');
     link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
@@ -277,7 +429,6 @@ Rules:
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  // quoted, and never starting like a spreadsheet formula
   const field = value => {
     const text = String(value);
     return '"' + (/^[=+\-@\t]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"';
