@@ -28,8 +28,9 @@ public class SeedService implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (accounts.count() == 0) {
-            seed();
+        // a new database, or one from before the newest demo accounts were added
+        if (!accounts.existsById(44L)) {
+            reset();
         }
     }
 
@@ -45,6 +46,8 @@ public class SeedService implements ApplicationRunner {
             jdbc.sql("DELETE FROM transactions").update();
             seed();
         });
+        // the old cases are gone, so numbering starts at 1 again
+        jdbc.sql("ALTER TABLE fraud_cases AUTO_INCREMENT = 1").update();
     }
 
     private void seed() {

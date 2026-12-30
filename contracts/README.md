@@ -39,9 +39,17 @@ with `error.json`.
 | 2 | C | main suspect, starts with 0 |
 | 3 to 6 | M1 to M4 | mules |
 | 7 | M5 | the payment to this account is blocked |
-| 8 and up | other people | normal traffic and extra scenarios |
+| 8 to 31 | other people | normal traffic and extra scenarios |
+| 32 to 38 | Victim2, D, N1 to N5 | second scam: money passed along a chain |
+| 39 to 44 | Victim3, E, P1 to P4 | third scam: a bigger theft |
 
-Normal traffic never uses accounts 1 to 7, so the demo numbers stay exact.
+Normal traffic never uses accounts 1 to 7 or 32 to 44, so the demo numbers stay exact.
+
+Amounts are multiplied by a random number on each run unless
+`muletrace.simulator.random-amounts=false`.
+
+Each `POST /api/simulator/scam` plays the next scam and makes its own case. It answers 409
+while one is running, or after all three, until a reset. Reset restarts case numbers at 1.
 
 ## Verified accounts and activity log
 

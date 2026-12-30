@@ -72,6 +72,9 @@ At `/admin`, a security officer can also switch to **shadow mode** (alerts are l
 nothing is held) or mark a case as a **false alarm**, which releases every account in it. A
 payment sent twice with the same `Idempotency-Key` header is paid once.
 
+The amounts change on every scam run. For the exact numbers above, set
+`muletrace.simulator.random-amounts=false`.
+
 ## More scenarios
 
 With the app running (each script resets the data first):

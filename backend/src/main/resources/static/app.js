@@ -777,6 +777,10 @@
 
       if (Array.isArray(cases)) {
         state.cases = cases;
+        // jump to a case the moment it appears; the user can still pick another
+        const newest = cases.reduce((max, c) => Math.max(max, c.id), 0);
+        if (newest > (state.newestCaseId || 0)) state.selectedCaseId = newest;
+        state.newestCaseId = newest;
         if (state.cases.length === 0) {
           state.selectedCaseId = null;
           state.selectedCase = null;
@@ -825,11 +829,7 @@
       showToast("Scam scenario triggered — watching the trail…", "ok");
       setTimeout(pollOnce, 350);
     } catch (err) {
-      if (err.status === 409) {
-        showToast("Scam already ran since last reset — press Reset first.", "error");
-      } else {
-        showToast(err.message, "error");
-      }
+      showToast(err.message, "error");
     }
   }
 
