@@ -31,15 +31,20 @@ public class CaseAccount {
     @Column(name = "held_amount")
     private BigDecimal heldAmount;
 
+    /** Cleared by a person as innocent. */
+    private boolean released;
+
     protected CaseAccount() {
     }
 
-    public CaseAccount(Long caseId, Long accountId, CaseRole role, BigDecimal tainted, BigDecimal held) {
+    public CaseAccount(Long caseId, Long accountId, CaseRole role, BigDecimal tainted, BigDecimal held,
+            boolean released) {
         this.caseId = caseId;
         this.accountId = accountId;
         this.role = role;
         this.taintedAmount = tainted;
         this.heldAmount = held;
+        this.released = released;
     }
 
     public Long getAccountId() {
@@ -54,7 +59,12 @@ public class CaseAccount {
         return heldAmount;
     }
 
+    public boolean isReleased() {
+        return released;
+    }
+
     public void releaseHold() {
+        released = true;
         heldAmount = BigDecimal.ZERO;
     }
 }

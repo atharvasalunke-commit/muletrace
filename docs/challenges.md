@@ -10,3 +10,10 @@ Real bugs we hit: what broke, why, and how it was fixed.
 - **Why:** the model learned from the public IBM dataset, which does not carry over to our
   pattern. Sanil found that its laundering accounts look like very large business hubs.
 - **Fix:** the rule decides what is flagged. The model is still called and its score logged.
+
+## A released account was held and frozen again (30 Dec)
+
+- **What broke:** after Release, the next payment into the case, or the released account's next
+  transfer, held or froze it again. Three tests failed.
+- **Why:** release only set the held amount to 0. Each new trace recalculated it from scratch.
+- **Fix:** `case_accounts.released` records the release. Traces and new alerts keep it.

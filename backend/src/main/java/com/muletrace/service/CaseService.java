@@ -38,11 +38,14 @@ public class CaseService {
         this.transactions = transactions;
     }
 
-    /** A flagged account that is already a suspect or mule in an open case updates that case. */
+    /**
+     * A flagged account that is already a suspect or mule in an open case updates that case.
+     * So does one released in the last 24 hours, so that it is not frozen again.
+     */
     @Transactional
     public void flag(Transaction trigger, Risk risk) {
-        List<FraudCase> open = cases.findByMember(trigger.getFromAccountId(),
-                List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN);
+        List<FraudCase> open = cases.findForAlert(trigger.getFromAccountId(),
+                List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN, trigger.getCreatedAt().minusHours(24));
         FraudCase fraudCase = open.isEmpty()
                 ? cases.save(new FraudCase(trigger, risk.score(), risk.reasons()))
                 : open.getFirst();
@@ -58,13 +61,19 @@ public class CaseService {
     private void apply(FraudCase fraudCase) {
         long suspect = fraudCase.getSuspectAccountId();
         Tracer.Trace trace = trace(fraudCase);
-        trace.taint().forEach((accountId, amount) -> {
+        BigDecimal totalHeld = BigDecimal.ZERO;
+        for (var entry : trace.taint().entrySet()) {
+            long accountId = entry.getKey();
             CaseRole role = accountId == suspect ? CaseRole.SUSPECT
                     : trace.victims().contains(accountId) ? CaseRole.VICTIM : CaseRole.MULE;
-            BigDecimal held = role == CaseRole.VICTIM ? BigDecimal.ZERO : amount;
-            members.save(new CaseAccount(fraudCase.getId(), accountId, role, amount, held));
-        });
-        fraudCase.totals(trace.source(), trace.held(), trace.withdrawn());
+            boolean released = members.findById(new CaseAccountId(fraudCase.getId(), accountId))
+                    .map(CaseAccount::isReleased)
+                    .orElse(false);
+            BigDecimal held = released || role == CaseRole.VICTIM ? BigDecimal.ZERO : entry.getValue();
+            members.save(new CaseAccount(fraudCase.getId(), accountId, role, entry.getValue(), held, released));
+            totalHeld = totalHeld.add(held);
+        }
+        fraudCase.totals(trace.source(), totalHeld, trace.withdrawn());
         cases.save(fraudCase);
         members.flush();
 
@@ -74,7 +83,7 @@ public class CaseService {
             }
             Account account = accounts.findById(member.getAccountId()).orElseThrow();
             account.hold(members.totalHeld(member.getAccountId(), CaseStatus.OPEN));
-            if (member.getRole() == CaseRole.SUSPECT) {
+            if (member.getRole() == CaseRole.SUSPECT && !member.isReleased()) {
                 account.freeze();
             }
         }
