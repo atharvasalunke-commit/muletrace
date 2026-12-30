@@ -46,6 +46,16 @@
            transition: background-color 140ms ease, border-color 140ms ease; }
   button:hover { background: #B45309; border-color: #92400E; }
   button:disabled { opacity: .5; cursor: wait; }
+  .demo-box { background: #FAF7F2; border: 1px dashed #C9BCAA; border-radius: 4px; padding: 10px 12px; margin-bottom: 16px; }
+  .demo-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700;
+               letter-spacing: .05em; text-transform: uppercase; color: #7A7065; margin-bottom: 8px; }
+  .demo-tag { font-family: "JetBrains Mono", monospace; color: #92400E; }
+  .demo-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .demo-chip { width: 100%; padding: 7px 10px; font-family: "JetBrains Mono", monospace; font-size: 12px;
+               font-weight: 600; color: #1C1917; background: #FFFFFF; border: 1px solid #C9BCAA; border-radius: 4px;
+               cursor: pointer; text-align: center; }
+  .demo-chip:hover { background: #F2ECE1; border-color: #B45309; color: #92400E; }
+  .demo-chip.active { background: #3E2723; border-color: #2A1916; color: #FFFDF9; }
   #message { color: #B42318; font-weight: 600; min-height: 22px; margin: 12px 0 0; text-align: center; font-size: 13px; }
   .switch { text-align: center; color: #575049; margin: 12px 0 0; font-size: 13px; }
   a { color: #B45309; font-weight: 600; text-decoration: none; }
@@ -57,11 +67,18 @@
   <div class="brand"><span class="mark">M</span>MuleTrace<span class="sim">SIMULATED DATA</span></div>
   <h1>Log in</h1>
   <p class="lead">Trace scam money and hold only what is tainted.</p>
+  <div class="demo-box">
+    <div class="demo-head"><span>Demo quick-fill</span><span class="demo-tag">DEMO ONLY</span></div>
+    <div class="demo-chips">
+      <button type="button" class="demo-chip active" data-user="security">security</button>
+      <button type="button" class="demo-chip" data-user="staff">staff</button>
+    </div>
+  </div>
   <form id="form">
     <label class="field">Username
-      <input type="text" id="username" autocomplete="username" autocapitalize="none" required autofocus></label>
+      <input type="text" id="username" value="security" autocomplete="username" autocapitalize="none" required autofocus></label>
     <label class="field">Password
-      <input type="password" class="secret" id="password" autocomplete="current-password" required></label>
+      <input type="password" class="secret" id="password" value="security-demo" autocomplete="current-password" required></label>
     <label class="show"><input type="checkbox" id="show"> Show password</label>
     <button id="submit">Log in</button>
   </form>
@@ -80,6 +97,16 @@
     if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
     return data;
   }
+
+  const DEMO = { security: 'security-demo', staff: 'staff-demo' };
+  document.querySelectorAll('.demo-chip').forEach(btn => {
+    btn.onclick = () => {
+      const u = btn.dataset.user;
+      byId('username').value = u;
+      byId('password').value = DEMO[u] || '';
+      document.querySelectorAll('.demo-chip').forEach(b => b.classList.toggle('active', b === btn));
+    };
+  });
 
   byId('show').onchange = () => document.querySelectorAll('.secret')
       .forEach(input => input.type = byId('show').checked ? 'text' : 'password');
