@@ -70,22 +70,35 @@
       </div>
     </section>
 
-    <!-- Unified Full-Width Hairline Ledger KPI Strip (no 3 rounded cards in a row) -->
+    <!-- Asymmetric Editorial Ledger KPI Strip with live visual proportion bars -->
     <section class="kpis reveal-band" style="--delay: 48ms" aria-label="Case totals">
       <article class="kpi-cell kpi-held">
         <span class="kpi-accent accent-safe"></span>
         <div class="kpi-body">
-          <span class="kpi-label">Money Held (Saved)</span>
+          <div class="kpi-head-row">
+            <span class="kpi-label">Money Held (Saved)</span>
+            <span class="kpi-index mono" aria-hidden="true">01</span>
+          </div>
           <strong class="kpi-value kpi-value-primary mono" id="kpi-held">₹0</strong>
+          <div class="kpi-meter" aria-label="Protected vs withdrawn proportion">
+            <span class="kpi-meter-seg meter-safe" id="meter-held" style="width: 0%"></span>
+            <span class="kpi-meter-seg meter-danger" id="meter-lost" style="width: 0%"></span>
+          </div>
           <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
         </div>
       </article>
 
-      <article class="kpi-cell">
+      <article class="kpi-cell kpi-source">
         <span class="kpi-accent accent-brand"></span>
         <div class="kpi-body">
-          <span class="kpi-label">Scam Source</span>
+          <div class="kpi-head-row">
+            <span class="kpi-label">Scam Source</span>
+            <span class="kpi-index mono" aria-hidden="true">02</span>
+          </div>
           <strong class="kpi-value mono" id="kpi-source">₹0</strong>
+          <div class="kpi-meter kpi-meter-thin" aria-hidden="true">
+            <span class="kpi-meter-seg meter-brand" id="meter-source" style="width: 0%"></span>
+          </div>
           <span class="kpi-sub" id="kpi-source-sub">No active case</span>
         </div>
       </article>
@@ -93,17 +106,30 @@
       <article class="kpi-cell kpi-lost">
         <span class="kpi-accent accent-danger"></span>
         <div class="kpi-body">
-          <span class="kpi-label">Withdrawn (Lost)</span>
+          <div class="kpi-head-row">
+            <span class="kpi-label">Withdrawn (Lost)</span>
+            <span class="kpi-index mono" aria-hidden="true">03</span>
+          </div>
           <strong class="kpi-value mono" id="kpi-withdrawn">₹0</strong>
+          <div class="kpi-meter kpi-meter-thin" aria-hidden="true">
+            <span class="kpi-meter-seg meter-danger" id="meter-loss-only" style="width: 0%"></span>
+          </div>
           <span class="kpi-sub mono" id="kpi-check-sub">Check: source = held + withdrawn</span>
         </div>
       </article>
 
-      <article class="kpi-cell">
-        <span class="kpi-accent accent-stone"></span>
+      <article class="kpi-cell kpi-cases-cell">
+        <span class="kpi-accent accent-brown"></span>
         <div class="kpi-body">
-          <span class="kpi-label">Flagged Cases</span>
+          <div class="kpi-head-row">
+            <span class="kpi-label">Flagged Cases</span>
+            <span class="kpi-index mono" aria-hidden="true">04</span>
+          </div>
           <strong class="kpi-value mono" id="kpi-cases">0</strong>
+          <div class="risk-gauge" aria-label="Selected case risk score vs 0.80 threshold">
+            <span class="risk-gauge-fill" id="risk-gauge-fill" style="width: 0%"></span>
+            <span class="risk-gauge-mark" style="left: 80%" title="Flag threshold 0.80"></span>
+          </div>
           <span class="kpi-sub" id="kpi-risk-sub">Threshold: 0.80</span>
         </div>
       </article>

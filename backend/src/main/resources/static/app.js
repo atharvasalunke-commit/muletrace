@@ -417,12 +417,44 @@
     }
   }
 
+  function setMeter(id, pct) {
+    const node = el(id);
+    if (!node) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    node.style.width = `${clamped.toFixed(1)}%`;
+  }
+
+  function makeAcctChip(label, cls = "") {
+    const wrap = document.createElement("span");
+    wrap.className = "acct-cell";
+    const chip = document.createElement("span");
+    chip.className = "acct-chip" + (cls ? " " + cls : "");
+    const clean = String(label || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
+    chip.textContent = clean;
+    const txt = document.createElement("span");
+    txt.className = "acct-name";
+    txt.textContent = label;
+    wrap.append(chip, txt);
+    return wrap;
+  }
+
+  function makeMiniBar(pct, fillCls) {
+    const bar = document.createElement("span");
+    bar.className = "mini-bar";
+    const fill = document.createElement("span");
+    fill.className = "mini-bar-fill " + fillCls;
+    fill.style.width = `${Math.max(4, Math.min(100, Number(pct) || 0)).toFixed(1)}%`;
+    bar.appendChild(fill);
+    return bar;
+  }
+
   function renderKpis() {
     const casesStr = String(state.cases.length);
     el("kpi-cases").textContent = casesStr;
     tickKpi("kpi-cases", casesStr, "cases");
     const c = state.selectedCase;
     const checkEl = el("kpi-check-sub");
+    const gauge = el("risk-gauge-fill");
     if (!c) {
       el("kpi-source").textContent = "₹0";
       el("kpi-source-sub").textContent = "No active case";
@@ -432,6 +464,12 @@
       tickKpi("kpi-source", "₹0", "source");
       tickKpi("kpi-held", "₹0", "held");
       tickKpi("kpi-withdrawn", "₹0", "lost");
+      setMeter("meter-held", 0);
+      setMeter("meter-lost", 0);
+      setMeter("meter-source", 0);
+      setMeter("meter-loss-only", 0);
+      setMeter("risk-gauge-fill", 0);
+      if (gauge) gauge.classList.remove("is-flagged");
       checkEl.textContent = "Check: source = held + withdrawn";
       checkEl.className = "kpi-sub mono";
       el("kpi-risk-sub").textContent = "Threshold: 0.80";
@@ -440,7 +478,10 @@
     const src = Number(c.sourceAmount);
     const held = Number(c.heldAmount);
     const lost = Number(c.withdrawnAmount);
-    const pct = src > 0 ? Math.round((held / src) * 100) : 0;
+    const heldPct = src > 0 ? (held / src) * 100 : 0;
+    const lostPct = src > 0 ? (lost / src) * 100 : 0;
+    const pct = Math.round(heldPct);
+    const riskScore = Number(c.riskScore || 0);
 
     const srcStr = formatINR(src);
     const heldStr = formatINR(held);
@@ -453,6 +494,12 @@
     tickKpi("kpi-source", srcStr, "source");
     tickKpi("kpi-held", heldStr, "held");
     tickKpi("kpi-withdrawn", lostStr, "lost");
+    setMeter("meter-held", heldPct);
+    setMeter("meter-lost", lostPct);
+    setMeter("meter-source", src > 0 ? 100 : 0);
+    setMeter("meter-loss-only", lostPct);
+    setMeter("risk-gauge-fill", riskScore * 100);
+    if (gauge) gauge.classList.toggle("is-flagged", riskScore >= 0.80);
 
     const diff = src - (held + lost);
     if (Math.abs(diff) < 0.01) {
@@ -600,17 +647,18 @@
       return;
     }
 
+    const maxHeld = Math.max(1, ...filtered.map((a) => Number(a.heldAmount || 0)));
     for (const acc of filtered) {
       const tr = document.createElement("tr");
-      if (acc.status === "FROZEN") tr.className = "row-frozen";
-      else if (acc.role === "VICTIM") tr.className = "row-victim";
-      else if (acc.role === "SUSPECT") tr.className = "row-released";
-      else if (Number(acc.heldAmount) > 0) tr.className = "row-mule-held";
-      else tr.className = "row-mule-clear";
+      let chipCls = "";
+      if (acc.status === "FROZEN") { tr.className = "row-frozen"; chipCls = "chip-frozen"; }
+      else if (acc.role === "VICTIM") { tr.className = "row-victim"; }
+      else if (acc.role === "SUSPECT") { tr.className = "row-released"; chipCls = "chip-released"; }
+      else if (Number(acc.heldAmount) > 0) { tr.className = "row-mule-held"; chipCls = "chip-mule"; }
+      else { tr.className = "row-mule-clear"; }
 
       const tdName = document.createElement("td");
-      tdName.className = "acct-name";
-      tdName.textContent = acc.name || `#${acc.id}`;
+      tdName.appendChild(makeAcctChip(acc.name || `#${acc.id}`, chipCls));
 
       const tdRole = document.createElement("td");
       const rBadge = document.createElement("span");
@@ -626,7 +674,15 @@
 
       const tdHeld = document.createElement("td");
       tdHeld.className = "num mono " + (Number(acc.heldAmount) === 0 ? "muted-text" : "");
-      tdHeld.textContent = formatINR(acc.heldAmount);
+      const heldVal = Number(acc.heldAmount || 0);
+      if (heldVal > 0) {
+        const wrap = document.createElement("span");
+        wrap.className = "bar-cell";
+        wrap.append(makeMiniBar((heldVal / maxHeld) * 100, acc.status === "FROZEN" ? "fill-high" : "fill-held"), document.createTextNode(formatINR(heldVal)));
+        tdHeld.appendChild(wrap);
+      } else {
+        tdHeld.textContent = formatINR(0);
+      }
 
       const tdAct = document.createElement("td");
       tdAct.className = "num";
@@ -663,39 +719,74 @@
     for (const [id, exp] of state.freshTxIds) {
       if (exp <= now) state.freshTxIds.delete(id);
     }
-    for (const tx of state.transactions.slice(-MAX_FEED_ROWS).reverse()) {
+    const recentRows = state.transactions.slice(-MAX_FEED_ROWS).reverse();
+    const maxAmt = Math.max(1, ...recentRows.map((t) => Number(t.amount || 0)));
+    for (const tx of recentRows) {
       const tr = document.createElement("tr");
       if (state.freshTxIds.has(tx.id)) tr.className = "tx-fresh";
-      const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
-      const cells = [
-        ["mono", `#${tx.id}`],
-        ["mono muted-text", formatTime(tx.createdAt)],
-        ["acct-name", tx.fromName || `#${tx.from}`],
-        ["acct-name", tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`)],
-        ["type-label", tx.type],
-        ["num mono", formatINR(tx.amount)],
-      ];
-      cells.forEach(([cls, txt]) => {
-        const td = document.createElement("td");
-        td.className = cls;
-        td.textContent = txt;
-        tr.appendChild(td);
-      });
+      const score = tx.riskScore == null ? null : Number(tx.riskScore);
+      const high = score != null && score >= 0.80;
+      const mid = score != null && score >= 0.40 && score < 0.80;
+      const isCashOut = tx.type === "WITHDRAWAL" || tx.to == null;
+
+      const tdId = document.createElement("td");
+      tdId.className = "mono muted-text";
+      tdId.textContent = `#${tx.id}`;
+
+      const tdTime = document.createElement("td");
+      tdTime.className = "mono muted-text";
+      tdTime.textContent = formatTime(tx.createdAt);
+
+      const tdFrom = document.createElement("td");
+      tdFrom.appendChild(makeAcctChip(tx.fromName || `#${tx.from}`, high ? "chip-frozen" : ""));
+
+      const tdTo = document.createElement("td");
+      const arrow = document.createElement("span");
+      arrow.className = "dir-arrow";
+      arrow.textContent = "→";
+      const toNode = makeAcctChip(isCashOut ? "CASH OUT" : (tx.toName || `#${tx.to}`), isCashOut ? "chip-cash" : (tx.status === "BLOCKED" ? "chip-frozen" : ""));
+      toNode.prepend(arrow);
+      tdTo.appendChild(toNode);
+
+      const tdType = document.createElement("td");
+      tdType.className = "type-label";
+      tdType.textContent = tx.type;
+
+      const tdAmt = document.createElement("td");
+      tdAmt.className = "num mono";
+      const amtWrap = document.createElement("span");
+      amtWrap.className = "bar-cell";
+      amtWrap.append(
+        makeMiniBar((Number(tx.amount || 0) / maxAmt) * 100, tx.status === "BLOCKED" ? "fill-high" : (Number(tx.amount) >= 20000 ? "fill-amber" : "")),
+        document.createTextNode(formatINR(tx.amount))
+      );
+      tdAmt.appendChild(amtWrap);
+
       const tdStatus = document.createElement("td");
-      const stBadge = document.createElement("span");
-      stBadge.className = "badge " + (tx.status === "BLOCKED" ? "badge-blocked" : "badge-completed");
-      stBadge.textContent = tx.status;
-      tdStatus.appendChild(stBadge);
+      const b = document.createElement("span");
+      b.className = "badge " + (tx.status === "BLOCKED" ? "badge-blocked" : "badge-completed");
+      b.textContent = tx.status;
+      tdStatus.appendChild(b);
 
       const tdScore = document.createElement("td");
-      tdScore.className = "num mono " + (high ? "score-high" : tx.riskScore == null ? "muted-text" : "");
-      tdScore.textContent = tx.riskScore == null ? "—" : Number(tx.riskScore).toFixed(2);
+      tdScore.className = "num mono " + (high ? "score-high" : score == null ? "muted-text" : "");
+      if (score == null) {
+        tdScore.textContent = "—";
+      } else {
+        const sWrap = document.createElement("span");
+        sWrap.className = "bar-cell";
+        sWrap.append(
+          makeMiniBar(score * 100, high ? "fill-high" : mid ? "fill-amber" : "fill-low"),
+          document.createTextNode(score.toFixed(2))
+        );
+        tdScore.appendChild(sWrap);
+      }
 
       const tdModel = document.createElement("td");
       const modelScore = (state.modelScores || {})[tx.id];
       tdModel.className = "num mono muted-text";
       tdModel.textContent = modelScore == null ? "—" : Number(modelScore).toFixed(2);
-      tr.append(tdStatus, tdScore, tdModel);
+      tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore, tdModel);
       tbody.appendChild(tr);
     }
   }
