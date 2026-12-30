@@ -1,0 +1,11 @@
+{
+  "transactionId": 1042,
+  "features": {
+    "out_in_ratio_24h": 0.64,
+    "amount_in_ratio_24h": 0.16,
+    "fan_out_24h": 4,
+    "fan_in_24h": 1,
+    "out_count_24h": 4,
+    "receiver_fan_in_24h": 1
+  }
+}

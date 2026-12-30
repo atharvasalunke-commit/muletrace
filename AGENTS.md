@@ -1,0 +1,50 @@
+# MuleTrace rules
+
+MuleTrace spots an account passing on scam money, traces that money across accounts, and
+holds only the scam amount. It is a hackathon demo: a small thing that works beats a big
+one that doesn't. All data is simulated. Never claim otherwise.
+
+## Before you work
+
+- Read `docs/design.md` and `contracts/README.md`.
+- Pull before starting. Commit only when tests pass, then `git pull --rebase` and push.
+  Never force push.
+
+## Who owns what
+
+| Path | Owner |
+|---|---|
+| `backend/` (except the dashboard), `contracts/`, `.github/` | Atharva, with Claude Code |
+| `ml-service/`, `backend/src/main/resources/static/` | Sanil, with Antigravity |
+
+Edit only the folders your human owns.
+
+## Rules
+
+- Never change `contracts/` or its expected values. Stop and ask instead.
+- Stop and ask on a merge conflict, when you need a password or key, or when the same
+  problem has failed 3 times.
+- Never edit, skip or weaken a test just to make it or CI pass.
+- Never make up model results. Report only numbers from a run.
+- Do not add features, libraries or services that are not in the design. No login, Kafka,
+  Redis, WebSocket, React or microservices.
+- Read API keys from environment variables. Never commit secrets or the dataset.
+- Log real bugs in `docs/challenges.md`: what broke, why, how it was fixed.
+- After each stage, report in under 10 lines: what works, how to try it, what you assumed,
+  and the one piece of code your human should understand.
+
+## Stack
+
+Java 25, Spring Boot, Maven, MySQL 8.4, Spring Data JPA, Flyway, JUnit 5,
+`application.properties`, layer-based packages, plain SQL for the features.
+The model service is Python on port 8000. The backend is on port 8080.
+
+## Rules that are easy to get wrong
+
+- One worker thread handles all transfers. Commit a transfer before calling the model.
+- Model timeout 500 ms. Backup rule: `fan_out_24h >= 4` and `out_in_ratio_24h >= 0.6`
+  gives 0.90. Flag at 0.80 or more.
+- Spendable money is `balance - held_amount`. A `FROZEN` account cannot send anything.
+- Money out includes withdrawals. `fan_out` and `out_count` count transfers only.
+  Ignore `BLOCKED` transactions. Withdrawals are not scored.
+- After every trace: `source = total taint left + withdrawn`. Victims are never held.

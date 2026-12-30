@@ -1,0 +1,5 @@
+[
+  { "id": 1041, "from": 3, "fromName": "M1", "to": null, "toName": null, "amount": 8000, "type": "WITHDRAWAL", "status": "COMPLETED", "riskScore": null, "createdAt": "2026-12-30T10:00:04Z" },
+  { "id": 1042, "from": 2, "fromName": "C", "to": 6, "toName": "M4", "amount": 8000, "type": "TRANSFER", "status": "COMPLETED", "riskScore": 0.91, "createdAt": "2026-12-30T10:00:05Z" },
+  { "id": 1043, "from": 2, "fromName": "C", "to": 7, "toName": "M5", "amount": 8000, "type": "TRANSFER", "status": "BLOCKED", "riskScore": null, "createdAt": "2026-12-30T10:00:06Z" }
+]

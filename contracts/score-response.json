@@ -1,0 +1,9 @@
+{
+  "transactionId": 1042,
+  "riskScore": 0.91,
+  "reasons": [
+    "Sent out 64% of the money received in 24 hours",
+    "Paid 4 different accounts in 24 hours"
+  ],
+  "modelVersion": "xgb-1"
+}

@@ -1,0 +1,28 @@
+{
+  "id": 1,
+  "status": "OPEN",
+  "riskScore": 0.91,
+  "reasons": [
+    "Sent out 64% of the money received in 24 hours",
+    "Paid 4 different accounts in 24 hours"
+  ],
+  "sourceAmount": 50000,
+  "heldAmount": 42000,
+  "withdrawnAmount": 8000,
+  "accounts": [
+    { "id": 1, "name": "Victim", "role": "VICTIM", "status": "ACTIVE", "heldAmount": 0 },
+    { "id": 2, "name": "C", "role": "SUSPECT", "status": "FROZEN", "heldAmount": 18000 },
+    { "id": 3, "name": "M1", "role": "MULE", "status": "ACTIVE", "heldAmount": 0 },
+    { "id": 4, "name": "M2", "role": "MULE", "status": "ACTIVE", "heldAmount": 8000 },
+    { "id": 5, "name": "M3", "role": "MULE", "status": "ACTIVE", "heldAmount": 8000 },
+    { "id": 6, "name": "M4", "role": "MULE", "status": "ACTIVE", "heldAmount": 8000 }
+  ],
+  "transfers": [
+    { "id": 1037, "from": 1, "to": 2, "amount": 50000, "type": "TRANSFER", "status": "COMPLETED" },
+    { "id": 1038, "from": 2, "to": 3, "amount": 8000, "type": "TRANSFER", "status": "COMPLETED" },
+    { "id": 1039, "from": 2, "to": 4, "amount": 8000, "type": "TRANSFER", "status": "COMPLETED" },
+    { "id": 1040, "from": 2, "to": 5, "amount": 8000, "type": "TRANSFER", "status": "COMPLETED" },
+    { "id": 1041, "from": 3, "to": null, "amount": 8000, "type": "WITHDRAWAL", "status": "COMPLETED" },
+    { "id": 1042, "from": 2, "to": 6, "amount": 8000, "type": "TRANSFER", "status": "COMPLETED" }
+  ]
+}

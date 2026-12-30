@@ -1,0 +1,3 @@
+[
+  { "id": 1, "status": "OPEN", "riskScore": 0.91, "suspectAccountId": 2, "suspectName": "C", "sourceAmount": 50000, "heldAmount": 42000, "withdrawnAmount": 8000, "createdAt": "2026-12-30T10:00:05Z" }
+]
