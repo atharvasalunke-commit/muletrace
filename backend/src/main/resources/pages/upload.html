@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload data</title>
+<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #0b0f19; color: #dde3ee; }
+  main { max-width: 900px; margin: auto; padding: 24px; }
+  a { color: #7aa7ff; margin-right: 16px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; }
+  th, td { border-bottom: 1px solid #263047; padding: 8px; text-align: left; vertical-align: top; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
+                  background: #141b2b; color: inherit; }
+  button { cursor: pointer; }
+  #message { min-height: 1.5em; color: #ffb4a8; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
+  .card { flex: 1; min-width: 160px; padding: 14px 16px; background: #161d2f; border: 1px solid #33415c;
+          border-top: 3px solid; border-radius: 10px; }
+  .card small { display: block; color: #9aa4b8; }
+  .card b { font: 700 26px monospace; }
+  .graph { height: 420px; margin: 14px 0; border: 1px solid #33415c; border-radius: 10px; }
+  textarea { width: 100%; box-sizing: border-box; padding: 10px; font: 13px/1.5 monospace; color: #dfe2f0;
+             background: #161d2f; border: 1px solid #33415c; border-radius: 6px; }
+  label { margin-right: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">Live graph</a><a href="/me">My dashboard</a><a href="/logout">Log out</a></p>
+  <h1>Check your own data</h1>
+  <p>Use made-up data only. <b>Show on dashboard</b> replaces what is on the dashboard now; Reset there
+     brings the sample data back. <b>Only preview</b> saves nothing.</p>
+  <p>No file? <button id="sample">Use our sample data</button></p>
+
+  <h2>1. Get a file from an AI tool</h2>
+  <p><label>Country <select id="country"></select></label>
+     <label>City <select id="city"></select></label>
+     <label>Story <select id="story"></select></label></p>
+  <textarea id="prompt" rows="12" readonly></textarea>
+  <p><button id="copy">Copy prompt</button> <button id="shuffle">Another variation</button></p>
+  <p>Paste it into ChatGPT, Claude or another AI tool, and copy what it sends back.</p>
+
+  <h2>2. Upload it</h2>
+  <p><input type="file" id="file" accept=".csv,.txt,text/csv"></p>
+  <textarea id="csv" rows="10" placeholder="from,to,amount"></textarea>
+  <p><button id="load">Show on dashboard</button> <button id="analyze">Only preview</button></p>
+  <p id="message"></p>
+  <div id="result"></div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const places = {
+    India: ['rupees', ['Mumbai', 'Delhi', 'Bengaluru', 'Pune', 'Kolkata']],
+    'United Kingdom': ['pounds', ['London', 'Manchester', 'Leeds']],
+    'United States': ['US dollars', ['New York', 'Chicago', 'Austin']],
+    Singapore: ['Singapore dollars', ['Singapore']],
+    Nigeria: ['naira', ['Lagos', 'Abuja']],
+    Brazil: ['reais', ['Sao Paulo', 'Rio de Janeiro']],
+    'United Arab Emirates': ['dirhams', ['Dubai', 'Abu Dhabi']]
+  };
+  const stories = {
+    'Split to mules': 'One victim is tricked into paying one account. That account quickly pays 4 to 6 different '
+        + 'mule accounts, sending on at least 70% of the money. One or two mules then withdraw cash.',
+    'Chain of mules': 'One victim is tricked into paying one account. That account pays 4 or 5 different accounts, '
+        + 'sending on at least 70% of the money. One of them passes it on again through two more accounts, '
+        + 'and the last one withdraws some cash.',
+    'Two scams at once': 'Two unrelated victims are each tricked into paying a different account. Each of those '
+        + 'accounts quickly pays 4 different mule accounts, sending on at least 70% of the money. '
+        + 'Some mules withdraw cash.',
+    'No scam, salary day': 'No scam at all. A company receives money from a client and pays salaries to 6 employees.'
+  };
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  const fill = (select, values) => select.replaceChildren(...values.map(v => new Option(v, v)));
+
+  function writePrompt() {
+    const [currency] = places[byId('country').value];
+    byId('prompt').value = `Create made-up bank payment data set in ${byId('city').value}, ${byId('country').value}.
+Every name must be invented. Do not use real people, real banks or real account numbers.
+
+Story: ${stories[byId('story').value]}
+Also add 10 to 20 ordinary payments between other people, mixed in between.
+
+Reply with CSV only, no explanation. The first line must be exactly:
+from,to,amount
+Rules:
+- One payment per line, oldest first, all within one day.
+- from and to are short account names with a first name common in ${byId('city').value}, without commas.
+- amount is a plain number in ${currency}, with no commas or symbols. Choose random, realistic amounts.
+- For a cash withdrawal, write CASH in the to column.
+- A victim's payment must come before the money is sent on.`;
+  }
+
+  function showCities() {
+    fill(byId('city'), places[byId('country').value][1]);
+    writePrompt();
+  }
+
+  fill(byId('country'), Object.keys(places));
+  fill(byId('story'), Object.keys(stories));
+  byId('country').onchange = showCities;
+  byId('city').onchange = byId('story').onchange = writePrompt;
+  byId('shuffle').onclick = () => {
+    byId('country').value = pick(Object.keys(places));
+    showCities();
+    byId('city').value = pick(places[byId('country').value][1]);
+    byId('story').value = pick(Object.keys(stories));
+    writePrompt();
+  };
+  byId('copy').onclick = async () => {
+    byId('prompt').select();
+    try {
+      await navigator.clipboard.writeText(byId('prompt').value);
+      byId('copy').textContent = 'Copied';
+    } catch (e) {
+      byId('copy').textContent = 'Press Ctrl+C';
+    }
+    setTimeout(() => byId('copy').textContent = 'Copy prompt', 2000);
+  };
+  showCities();
+
+  byId('file').onchange = async () => {
+    const file = byId('file').files[0];
+    if (!file) return;
+    if (file.size > 200000) {
+      byId('message').textContent = 'The file is larger than 200 KB';
+      return;
+    }
+    byId('csv').value = await file.text();
+  };
+
+  // textContent only: names come from the uploaded file
+  function element(tag, text) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function table(rows) {
+    const t = element('table');
+    rows.forEach((cells, i) => {
+      const tr = element('tr');
+      cells.forEach(c => tr.append(element(i ? 'td' : 'th', c)));
+      t.append(tr);
+    });
+    return t;
+  }
+
+  const money = n => n.toLocaleString('en-IN');
+
+  function card(label, value, colour) {
+    const box = element('div');
+    box.className = 'card';
+    box.style.borderTopColor = colour;
+    box.append(element('small', label), element('b', money(value)));
+    return box;
+  }
+
+  function cards(c) {
+    const row = element('div');
+    row.className = 'cards';
+    row.append(card('Scam source', c.stolen, '#4d8eff'), card('Money held (saved)', c.held, '#4edea3'),
+               card('Withdrawn (lost)', c.lost, '#ffb4ab'));
+    return row;
+  }
+
+  // the same colours as the live graph; accounts are numbered so a name can never clash with CASH OUT
+  function draw(container, c) {
+    if (!window.cytoscape) {
+      container.textContent = 'The graph needs an internet connection.';
+      return;
+    }
+    const index = new Map(c.accounts.map((a, i) => [a.name, 'a' + i]));
+    const nodes = c.accounts.map(a => ({ data: { id: index.get(a.name), role: a.role,
+        label: a.role === 'VICTIM' ? a.name : a.name + '\n' + (a.role === 'SUSPECT' ? 'FROZEN\n' : 'Held ') + money(a.held) } }));
+    const edges = new Map();
+    for (const m of c.moves) {
+      const source = index.get(m.from);
+      const target = m.to === null ? 'cash' : index.get(m.to);
+      const edge = edges.get(source + '|' + target) || { source, target, total: 0 };
+      edge.total += m.amount;
+      edges.set(source + '|' + target, edge);
+    }
+    if (c.moves.some(m => m.to === null)) nodes.push({ data: { id: 'cash', role: 'CASH', label: 'CASH OUT' } });
+    const colour = { VICTIM: '#4d8eff', SUSPECT: '#ffb4ab', MULE: '#ffb95f', CASH: '#c084fc' };
+    cytoscape({
+      container,
+      elements: [...nodes, ...[...edges.values()].map(e => ({ data: { ...e, label: money(e.total) } }))],
+      layout: { name: 'breadthfirst', directed: true, padding: 20,
+                roots: c.accounts.filter(a => a.role === 'VICTIM').map(a => index.get(a.name)) },
+      style: [
+        { selector: 'node', style: { label: 'data(label)', color: '#dfe2f0', 'font-size': 10, 'text-wrap': 'wrap',
+            'text-valign': 'center', width: 72, height: 72, 'background-color': '#131c31', 'border-width': 2.5,
+            'border-color': n => colour[n.data('role')] } },
+        { selector: 'edge', style: { label: 'data(label)', color: '#dfe2f0', 'font-size': 10, width: 2,
+            'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'line-color': '#ffb95f',
+            'target-arrow-color': '#ffb95f', 'text-background-color': '#171c25', 'text-background-opacity': 1,
+            'text-background-padding': 3 } }
+      ]
+    });
+  }
+
+  function show(data) {
+    const graphs = [];
+    const found = data.cases.length ? data.cases.length + ' scam trail(s) found' : 'No scam pattern found';
+    byId('result').replaceChildren(element('h2', found),
+        element('p', data.payments + ' payments read, ' + data.blocked + ' blocked after a freeze.'),
+        ...data.cases.flatMap(c => {
+          const graph = element('div');
+          graph.className = 'graph';
+          graphs.push([graph, c]);
+          return [
+            element('h2', 'Suspect: ' + c.suspect),
+            element('p', c.reasons.join('. ') + '.'),
+            cards(c),
+            graph,
+            table([['Account', 'Role', 'Held'], ...c.accounts.map(a => [a.name, a.role, money(a.held)])])
+          ];
+        }));
+    // drawn after they are on the page, so that they have a size
+    graphs.forEach(([graph, c]) => draw(graph, c));
+  }
+
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    if (response.status === 401) location.href = '/login';
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  // one action at a time, so a double click cannot load twice
+  async function run(action) {
+    const buttons = ['load', 'analyze', 'sample'].map(byId);
+    buttons.forEach(b => b.disabled = true);
+    byId('message').textContent = '';
+    try {
+      await action();
+    } catch (e) {
+      byId('message').textContent = e.message;
+    }
+    buttons.forEach(b => b.disabled = false);
+  }
+
+  byId('load').onclick = () => run(async () => {
+    byId('message').textContent = 'Loading your data...';
+    await post('/api/analyze/load', { csv: byId('csv').value });
+    location.href = '/';
+  });
+
+  byId('sample').onclick = () => run(async () => {
+    await post('/api/simulator/reset');
+    await post('/api/simulator/scam');
+    location.href = '/';
+  });
+
+  byId('analyze').onclick = () => run(async () => {
+    byId('result').replaceChildren();
+    show(await post('/api/analyze', { csv: byId('csv').value }));
+  });
+</script>
+</body>
+</html>

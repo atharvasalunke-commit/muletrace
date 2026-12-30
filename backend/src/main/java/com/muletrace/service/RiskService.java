@@ -3,6 +3,7 @@ package com.muletrace.service;
 import com.muletrace.dto.Features;
 import com.muletrace.dto.ScoreRequest;
 import com.muletrace.repository.FeatureRepository;
+import com.muletrace.repository.ModelScoreRepository;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +21,10 @@ public class RiskService {
     private final FeatureRepository features;
     private final ModelClient model;
 
-    public RiskService(FeatureRepository features, ModelClient model) {
+    private final ModelScoreRepository scores;
+
+    public RiskService(FeatureRepository features, ModelClient model, ModelScoreRepository scores) {
+        this.scores = scores;
         this.features = features;
         this.model = model;
     }
@@ -28,8 +32,11 @@ public class RiskService {
     public Risk assess(long transactionId) {
         Features f = features.compute(transactionId);
         Risk risk = rule(f);
-        model.score(new ScoreRequest(transactionId, f)).ifPresent(m -> log.info(
-                "Transaction {}: rule {}, model {} ({})", transactionId, risk.score(), m.riskScore(), m.modelVersion()));
+        model.score(new ScoreRequest(transactionId, f)).ifPresent(m -> {
+            log.info("Transaction {}: rule {}, model {} ({})",
+                    transactionId, risk.score(), m.riskScore(), m.modelVersion());
+            scores.save(transactionId, m.riskScore(), m.modelVersion());
+        });
         return risk;
     }
 

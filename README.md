@@ -75,6 +75,10 @@ payment sent twice with the same `Idempotency-Key` header is paid once.
 The amounts change on every scam run. For the exact numbers above, set
 `muletrace.simulator.random-amounts=false`.
 
+**Your own data:** `/upload` writes a prompt for an AI tool, takes the CSV it returns and
+can show it on the dashboard (replacing the sample data until a reset) or only preview it
+without saving anything.
+
 ## More scenarios
 
 With the app running (each script resets the data first):

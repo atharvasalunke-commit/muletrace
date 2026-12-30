@@ -30,7 +30,7 @@
       <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
       <button class="btn btn-ghost" id="btn-reset" type="button">Reset</button>
       <a class="btn btn-secondary" href="/me" style="text-decoration:none">My dashboard</a>
-      <a class="btn btn-ghost" href="/bank.html" style="text-decoration:none">Bank app</a>
+      <a class="btn btn-ghost" href="/upload" style="text-decoration:none">Upload data</a>
       <a class="btn btn-ghost" href="/logout" style="text-decoration:none">Log out</a>
     </div>
   </header>
@@ -91,6 +91,14 @@
           <span class="kpi-sub" id="kpi-risk-sub">Threshold: 0.80</span>
         </div>
       </article>
+    </section>
+
+    <section class="panel" aria-label="Connected services" style="padding:14px 18px;margin-bottom:16px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+        <div><strong>MySQL database</strong><p class="panel-sub" id="svc-db">Checking…</p></div>
+        <div><strong>Redis, last 24 hours</strong><p class="panel-sub" id="svc-redis">Checking…</p></div>
+        <div><strong>ML model service</strong><p class="panel-sub" id="svc-model">Checking…</p></div>
+      </div>
     </section>
 
     <section class="workspace">
@@ -222,11 +230,12 @@
               <th>Type</th>
               <th class="num">Amount</th>
               <th>Status</th>
-              <th class="num">Risk Score</th>
+              <th class="num">Rule Score</th>
+              <th class="num">ML Score</th>
             </tr>
           </thead>
           <tbody id="feed-body">
-            <tr><td colspan="8" class="muted-empty">No transactions yet.</td></tr>
+            <tr><td colspan="9" class="muted-empty">No transactions yet.</td></tr>
           </tbody>
         </table>
       </div>

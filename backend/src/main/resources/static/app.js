@@ -383,6 +383,23 @@
       }
     }
 
+    // payments between the same two accounts would be drawn on top of each other, so join them
+    const amounts = new Map([...((caseDetail && caseDetail.transfers) || []), ...state.transactions]
+      .map((t) => [`tx-${t.id}`, Number(t.amount)]));
+    const joined = new Map();
+    for (const edge of edgesList) {
+      const key = `${edge.data.source}|${edge.data.target}|${edge.data.kind}`;
+      const first = joined.get(key);
+      if (!first) {
+        joined.set(key, { edge, total: amounts.get(edge.data.id), count: 1 });
+        continue;
+      }
+      first.total += amounts.get(edge.data.id);
+      first.count++;
+      first.edge.data.label = `${edge.data.kind === "BLOCKED" ? "BLOCKED " : ""}${formatINR(first.total)} (${first.count} payments)`;
+    }
+    edgesList.splice(0, edgesList.length, ...[...joined.values()].map((j) => j.edge));
+
     const totalElements = nodesMap.size + edgesList.length;
     el("graph-empty").classList.toggle("hidden", totalElements > 0);
     el("graph-sub").textContent = useCaseOnly
@@ -736,7 +753,11 @@
       tdScore.className = "num mono " + (high ? "score-high" : tx.riskScore == null ? "muted-text" : "");
       tdScore.textContent = tx.riskScore == null ? "—" : Number(tx.riskScore).toFixed(2);
 
-      tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore);
+      const tdModel = document.createElement("td");
+      const modelScore = (state.modelScores || {})[tx.id];
+      tdModel.className = "num mono muted-text";
+      tdModel.textContent = modelScore == null ? "—" : Number(modelScore).toFixed(2);
+      tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore, tdModel);
       tbody.appendChild(tr);
     }
   }
@@ -756,14 +777,37 @@
     }
   }
 
+  function showServices(status) {
+    state.modelScores = status.model.scores;
+    const db = status.database;
+    el("svc-db").textContent = `Connected · ${db.accounts} accounts · ${db.transactions} transactions · ${db.cases} cases`;
+    const busiest = [...status.redis.accounts].sort((a, b) => b.transfersOut - a.transfersOut).slice(0, 3)
+      .filter((a) => a.transfersOut > 0)
+      .map((a) => `${a.name}: ${a.transfersOut} out to ${a.receivers}`);
+    el("svc-redis").textContent = status.redis.redis !== "UP" ? "Down"
+      : `Connected · ${busiest.length ? busiest.join(" · ") : "no transfers yet"}`;
+    el("svc-model").textContent = status.model.up
+      ? `Connected · ${Object.keys(status.model.scores).length} transfers scored (the rule decides)`
+      : "Not running · the rule still decides";
+  }
+
   async function pollOnce() {
     if (state.polling) return;
     state.polling = true;
     try {
-      const [newTxs, cases] = await Promise.all([
+      const [newTxs, cases, status] = await Promise.all([
         apiFetch(`/api/transactions?afterId=${state.afterId}`),
         apiFetch("/api/cases"),
+        apiFetch("/api/status"),
       ]);
+      // the data was replaced elsewhere: forget what is on screen and load it again
+      if (state.resetAt && state.resetAt !== status.resetAt) {
+        state.resetAt = status.resetAt;
+        clearView();
+        return;
+      }
+      state.resetAt = status.resetAt;
+      showServices(status);
 
       if (Array.isArray(newTxs) && newTxs.length > 0) {
         for (const tx of newTxs) {
@@ -833,27 +877,31 @@
     }
   }
 
+  function clearView() {
+    state.afterId = 0;
+    state.transactions = [];
+    state.txById.clear();
+    state.cases = [];
+    state.selectedCaseId = null;
+    state.selectedCase = null;
+    state.autoSwitchedCaseId = null;
+    state.viewMode = "all";
+    state.accountFilter = "all";
+    state.layoutSig = "";
+    syncViewToggle();
+    el("case-report-text").classList.add("hidden");
+    el("case-report-text").textContent = "";
+    renderCasesList();
+    renderCaseDetail();
+    renderKpis();
+    renderFeed();
+    renderGraph();
+  }
+
   async function handleReset() {
     try {
       await apiFetch("/api/simulator/reset", { method: "POST" });
-      state.afterId = 0;
-      state.transactions = [];
-      state.txById.clear();
-      state.cases = [];
-      state.selectedCaseId = null;
-      state.selectedCase = null;
-      state.autoSwitchedCaseId = null;
-      state.viewMode = "all";
-      state.accountFilter = "all";
-      state.layoutSig = "";
-      syncViewToggle();
-      el("case-report-text").classList.add("hidden");
-      el("case-report-text").textContent = "";
-      renderCasesList();
-      renderCaseDetail();
-      renderKpis();
-      renderFeed();
-      renderGraph();
+      clearView();
       showToast("Demo data reset.", "ok");
     } catch (err) {
       showToast(err.message, "error");

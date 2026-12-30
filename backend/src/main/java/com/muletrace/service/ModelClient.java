@@ -32,6 +32,16 @@ public class ModelClient {
         this.rest = RestClient.builder().baseUrl(url).requestFactory(factory).build();
     }
 
+    /** True if the model service answers. */
+    public boolean isUp() {
+        try {
+            rest.get().uri("/openapi.json").retrieve().toBodilessEntity();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public Optional<ScoreResponse> score(ScoreRequest request) {
         try {
             return Optional.ofNullable(

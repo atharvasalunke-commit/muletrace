@@ -40,10 +40,13 @@ public class SeedService implements ApplicationRunner {
             jdbc.sql("DELETE FROM allowlist").update();
             jdbc.sql("DELETE FROM settings").update();
             jdbc.sql("DELETE FROM idempotency_keys").update();
+            jdbc.sql("DELETE FROM model_scores").update();
             // the activity log is kept
             jdbc.sql("DELETE FROM case_accounts").update();
             jdbc.sql("DELETE FROM fraud_cases").update();
             jdbc.sql("DELETE FROM transactions").update();
+            // accounts that came from an uploaded file
+            jdbc.sql("DELETE FROM accounts WHERE id >= " + UploadService.FIRST_ID).update();
             seed();
         });
         // the old cases are gone, so numbering starts at 1 again

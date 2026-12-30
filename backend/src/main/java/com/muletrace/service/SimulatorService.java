@@ -78,6 +78,8 @@ public class SimulatorService {
     private BigDecimal lastScale = BigDecimal.ONE;
     // goes up on every reset, so steps queued before the reset are dropped
     private volatile int generation;
+    // when the data was last replaced, so that open dashboards know to start again
+    private volatile long resetAt = System.currentTimeMillis();
 
     public SimulatorService(TransferWorker worker, TransferService transfers, SeedService seed,
             TransactionRepository transactions, @Value("${muletrace.simulator.step-delay}") Duration stepDelay,
@@ -131,6 +133,10 @@ public class SimulatorService {
         return lastScale;
     }
 
+    public long resetAt() {
+        return resetAt;
+    }
+
     public synchronized void reset() {
         generation++;
         if (traffic != null) {
@@ -143,6 +149,7 @@ public class SimulatorService {
             return null;
         });
         scamRunning = false;
+        resetAt = System.currentTimeMillis();
     }
 
     private void runScam(List<TransferRequest> steps, int current) {

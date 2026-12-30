@@ -54,6 +54,14 @@ public class Transaction {
         this.createdAt = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
+    /** A row of an uploaded file: analysed in memory, never saved. */
+    public static Transaction uploaded(long id, long from, Long to, BigDecimal amount) {
+        Transaction t = new Transaction(from, to, amount,
+                to == null ? TransactionType.WITHDRAWAL : TransactionType.TRANSFER, TransactionStatus.COMPLETED);
+        t.id = id;
+        return t;
+    }
+
     public Long getId() {
         return id;
     }

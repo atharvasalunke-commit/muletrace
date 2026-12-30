@@ -61,7 +61,9 @@ while one is running, or after all three, until a reset. Reset restarts case num
 | GET /api/mode | any user | `{"mode":"AUTO_HOLD"}` or `{"mode":"SHADOW"}` |
 | PUT /api/mode | security | same shape; reset goes back to `AUTO_HOLD` |
 | POST /api/cases/{id}/dismiss | security | releases every account; same shape as `case-response.json` |
-| GET /api/accounts | any user | `[{"id":2,"name":"C","balance":0.00,"heldAmount":0.00,"status":"ACTIVE"}]` |
+| POST /api/analyze | any user | body `{"csv":"from,to,amount\n..."}`; `{"payments":7,"blocked":1,"cases":[{"suspect","stolen","held","lost","reasons":[],"accounts":[{"name","role","held"}],"moves":[{"from","to","amount"}]}]}`; nothing is saved |
+| POST /api/analyze/load | any user | same body, up to 500 payments; replaces the dashboard data until reset; `{"payments":7}` |
+| GET /api/status | any user | `{"resetAt":0,"database":{"accounts","transactions","cases"},"redis":{"redis","accounts":[]},"model":{"up":true,"scores":{"12":0.64}}}` |
 | GET /api/counters | any user | `{"redis":"UP","accounts":[{"accountId":2,"name":"C","transfersOut":4,"receivers":4,"transfersIn":1,"payers":1}]}` |
 | GET /api/audit | any user | newest first: `[{"id":1,"at":"...","actor":"security","action":"RELEASE","detail":"..."}]` |
 

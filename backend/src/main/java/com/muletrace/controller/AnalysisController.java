@@ -1,0 +1,44 @@
+package com.muletrace.controller;
+
+import com.muletrace.dto.AnalysisResponse;
+import com.muletrace.dto.AnalyzeRequest;
+import com.muletrace.service.AnalysisService;
+import com.muletrace.service.UploadService;
+import jakarta.validation.Valid;
+import java.util.Map;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class AnalysisController {
+
+    private final AnalysisService analysis;
+
+    private final UploadService uploads;
+
+    public AnalysisController(AnalysisService analysis, UploadService uploads) {
+        this.uploads = uploads;
+        this.analysis = analysis;
+    }
+
+    @GetMapping(value = "/upload", produces = MediaType.TEXT_HTML_VALUE)
+    public Resource page() {
+        return new ClassPathResource("pages/upload.html");
+    }
+
+    @PostMapping("/api/analyze")
+    public AnalysisResponse analyze(@Valid @RequestBody AnalyzeRequest request) {
+        return analysis.analyze(request.csv());
+    }
+
+    /** Replaces the dashboard's data with the file. */
+    @PostMapping("/api/analyze/load")
+    public Map<String, Integer> load(@Valid @RequestBody AnalyzeRequest request) {
+        return Map.of("payments", uploads.load(request.csv()));
+    }
+}
