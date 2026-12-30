@@ -641,7 +641,7 @@
     document.querySelectorAll(".console-tabs .filter-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === state.consoleTab);
     });
-    ["transfers", "approvals", "allowlist", "import", "audit"].forEach((name) => {
+    ["transfers", "approvals", "allowlist", "import", "db", "audit"].forEach((name) => {
       el("tab-" + name).classList.toggle("hidden", state.consoleTab !== name);
     });
 
@@ -650,6 +650,7 @@
       approvals: `${pendingCount} pending Maker-Checker requests`,
       allowlist: `${state.allowlist.length} verified employers/merchants skipped on salary day`,
       import: "Convert plain English or messy CSV via Gemini LLM into live transfers",
+      db: "Inspect live MySQL tables, test external MySQL connections, or replay real IBM data",
       audit: `Immutable MySQL append-only trail · ${state.auditLogs.length} recent events`,
     };
     el("console-sub").textContent = subs[state.consoleTab] || "";
@@ -1125,6 +1126,144 @@
     }
   }
 
+  // Real labeled USD fan-out cluster extracted from IBM HI-Small_Trans.csv (024515/80EBB2100, ratio 0.78)
+  const IBM_CLUSTER = [
+    { from: 1, to: 2, amount: 64122.39, type: "TRANSFER" },
+    { from: 2, to: 3, amount: 9395.67, type: "TRANSFER" },
+    { from: 2, to: 4, amount: 10052.40, type: "TRANSFER" },
+    { from: 2, to: 5, amount: 2393.18, type: "TRANSFER" },
+    { from: 2, to: 6, amount: 4777.85, type: "TRANSFER" },
+    { from: 2, to: 7, amount: 9548.06, type: "TRANSFER" },
+    { from: 2, to: 8, amount: 13669.06, type: "TRANSFER" },
+  ];
+
+  async function refreshDbOverview() {
+    try {
+      const ov = await apiFetch("/api/db/overview");
+      el("db-url").textContent = `${ov.engine} · ${ov.url}`;
+      const wrap = el("db-counts");
+      wrap.replaceChildren();
+      for (const [tbl, cnt] of Object.entries(ov.counts || {})) {
+        const chip = document.createElement("span");
+        chip.className = "db-chip";
+        const strong = document.createElement("strong");
+        strong.textContent = String(cnt);
+        chip.append(document.createTextNode(tbl + ": "), strong);
+        wrap.appendChild(chip);
+      }
+    } catch (err) {
+      if (err.status !== 401) el("db-url").textContent = err.message;
+    }
+  }
+
+  async function queryDbTable() {
+    const table = el("db-table-select").value;
+    try {
+      const rows = await apiFetch(`/api/db/table/${encodeURIComponent(table)}`);
+      const thead = el("db-preview-head");
+      const tbody = el("db-preview-body");
+      thead.replaceChildren();
+      tbody.replaceChildren();
+      if (!rows || rows.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.className = "muted-empty";
+        td.textContent = `Table '${table}' is currently empty.`;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      const cols = Object.keys(rows[0]);
+      const htr = document.createElement("tr");
+      cols.forEach((c) => {
+        const th = document.createElement("th");
+        th.textContent = c;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        cols.forEach((c) => {
+          const td = document.createElement("td");
+          td.className = "mono";
+          const val = row[c];
+          td.textContent = val == null ? "—" : String(val);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function testAuditTrigger() {
+    const box = el("db-trigger-result");
+    try {
+      const res = await apiFetch("/api/db/verify-immutability", { method: "POST" });
+      box.textContent = (res.immutable ? "✓ Trigger blocked UPDATE: " : "⚠ ") + res.message;
+      box.className = "modal-note " + (res.immutable ? "result-ok" : "result-err");
+    } catch (err) {
+      box.textContent = err.message;
+      box.className = "modal-note result-err";
+    }
+  }
+
+  async function testExternalDb(e) {
+    e.preventDefault();
+    const box = el("db-test-result");
+    const btn = el("btn-db-test");
+    btn.disabled = true;
+    try {
+      const res = await apiFetch("/api/db/test-connection", {
+        method: "POST",
+        body: JSON.stringify({
+          url: el("db-ext-url").value.trim(),
+          username: el("db-ext-user").value.trim(),
+          password: el("db-ext-pass").value,
+        }),
+      });
+      if (res.connected) {
+        box.textContent = `✓ Connected (${res.engine}) · ${res.tableCount} tables: ${(res.tables || []).slice(0, 8).join(", ")}`;
+        box.className = "modal-note result-ok";
+      } else {
+        box.textContent = `✕ Failed: ${res.error}`;
+        box.className = "modal-note result-err";
+      }
+      el("db-ext-pass").value = "";
+    } catch (err) {
+      box.textContent = err.message;
+      box.className = "modal-note result-err";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function replayIbmCluster() {
+    const btn = el("btn-replay-ibm");
+    btn.disabled = true;
+    const batch = Date.now();
+    try {
+      showToast("Streaming real IBM HI-Small cluster (7 ACH transfers)…", "ok");
+      for (let i = 0; i < IBM_CLUSTER.length; i++) {
+        await apiFetch("/api/transfers", {
+          method: "POST",
+          headers: { "Idempotency-Key": `ibm-ui-${batch}-${i + 1}` },
+          body: JSON.stringify(IBM_CLUSTER[i]),
+        });
+        await pollOnce();
+        if (i + 1 < IBM_CLUSTER.length) await new Promise((r) => setTimeout(r, 700));
+      }
+      await refreshDbOverview();
+      await queryDbTable();
+      showToast("IBM HI-Small cluster streamed live!", "ok");
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function handleStart() {
     try {
       await apiFetch("/api/simulator/start", { method: "POST" });
@@ -1235,8 +1374,19 @@
       tab.addEventListener("click", () => {
         state.consoleTab = tab.dataset.tab || "transfers";
         renderConsoleTabs();
+        if (state.consoleTab === "db") {
+          refreshDbOverview();
+          queryDbTable();
+        }
       });
     });
+
+    el("btn-db-refresh").addEventListener("click", refreshDbOverview);
+    el("btn-db-immutability").addEventListener("click", testAuditTrigger);
+    el("db-test-form").addEventListener("submit", testExternalDb);
+    el("btn-db-load-table").addEventListener("click", queryDbTable);
+    el("db-table-select").addEventListener("change", queryDbTable);
+    el("btn-replay-ibm").addEventListener("click", replayIbmCluster);
 
     el("release-cancel").addEventListener("click", closeReleaseModal);
     el("release-modal-close").addEventListener("click", closeReleaseModal);

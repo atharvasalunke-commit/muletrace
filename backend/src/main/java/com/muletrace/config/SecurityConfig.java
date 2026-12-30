@@ -76,8 +76,10 @@ public class SecurityConfig {
                         // Allowlist & LLM CSV import
                         .requestMatchers(HttpMethod.POST, "/api/allowlist", "/api/import/parse").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/allowlist/*").hasAnyRole("MAKER", "CHECKER", "ADMIN")
-                        // Rollout mode changes require CHECKER or ADMIN
+                        // Rollout mode & DB admin actions require CHECKER or ADMIN
                         .requestMatchers(HttpMethod.PUT, "/api/settings/rollout-mode")
+                        .hasAnyRole("CHECKER", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/db/test-connection", "/api/db/verify-immutability")
                         .hasAnyRole("CHECKER", "ADMIN")
                         .anyRequest().authenticated())
                 .build();

@@ -269,6 +269,7 @@
           <button class="filter-tab" data-tab="approvals" type="button" role="tab">Maker-Checker Approvals <span class="tab-count" id="cnt-approvals">0</span></button>
           <button class="filter-tab" data-tab="allowlist" type="button" role="tab">Allowlist <span class="tab-count" id="cnt-allowlist">0</span></button>
           <button class="filter-tab" data-tab="import" type="button" role="tab">Import CSV / LLM</button>
+          <button class="filter-tab" data-tab="db" type="button" role="tab">Database &amp; Live Feed</button>
           <button class="filter-tab" data-tab="audit" type="button" role="tab">Audit Log <span class="tab-count" id="cnt-audit">0</span></button>
         </div>
         <p class="panel-sub" id="console-sub">0 transactions loaded · newest first</p>
@@ -369,6 +370,59 @@
             <textarea id="import-output" rows="6" readonly placeholder="id,from_id,to_id,amount,type&#10;tx1,1,2,50000,TRANSFER"></textarea>
             <p class="ops-hint" id="import-status">Convert text above to preview normalized transfers before streaming live.</p>
           </div>
+        </div>
+      </div>
+
+      <div id="tab-db" class="hidden db-pane">
+        <div class="db-grid">
+          <div class="db-card">
+            <div class="import-head">
+              <span class="section-cap inline-cap">Connected Live Database</span>
+              <div class="act-pair">
+                <button class="btn btn-secondary btn-sm" id="btn-db-refresh" type="button">Refresh</button>
+                <button class="btn btn-secondary btn-sm" id="btn-db-immutability" type="button">Test Audit Trigger</button>
+              </div>
+            </div>
+            <p class="mono db-url" id="db-url">Loading…</p>
+            <div class="db-counts" id="db-counts"></div>
+            <p class="modal-note hidden" id="db-trigger-result"></p>
+          </div>
+
+          <div class="db-card">
+            <span class="section-cap inline-cap">Connect External MySQL (Read-Only Probe)</span>
+            <form id="db-test-form" class="db-form">
+              <input id="db-ext-url" type="text" placeholder="jdbc:mysql://host:3306/bank_db" required />
+              <div class="db-row-inputs">
+                <input id="db-ext-user" type="text" placeholder="Username" required />
+                <input id="db-ext-pass" type="password" placeholder="Password (not saved)" />
+              </div>
+              <div class="act-pair">
+                <button class="btn btn-confirm btn-sm" id="btn-db-test" type="submit">Test Connection</button>
+                <button class="btn btn-danger btn-sm" id="btn-replay-ibm" type="button">Stream IBM HI-Small Cluster</button>
+              </div>
+            </form>
+            <p class="modal-note hidden" id="db-test-result"></p>
+          </div>
+        </div>
+
+        <div class="db-preview-bar">
+          <span class="section-cap inline-cap">Live SQL Table Preview</span>
+          <select id="db-table-select" class="db-select" aria-label="Choose MySQL table to preview">
+            <option value="accounts">accounts</option>
+            <option value="transactions">transactions</option>
+            <option value="fraud_cases">fraud_cases</option>
+            <option value="case_accounts">case_accounts</option>
+            <option value="audit_logs">audit_logs</option>
+            <option value="allowlisted_accounts">allowlisted_accounts</option>
+            <option value="release_requests">release_requests</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" id="btn-db-load-table" type="button">Query Table</button>
+        </div>
+        <div class="table-wrap feed-wrap bordered-table">
+          <table class="mini-table">
+            <thead id="db-preview-head"></thead>
+            <tbody id="db-preview-body"><tr><td class="muted-empty">Select a table and click Query Table.</td></tr></tbody>
+          </table>
         </div>
       </div>
 
