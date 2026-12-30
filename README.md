@@ -43,5 +43,15 @@ The model service is optional for the backend: see `ml-service/README.md`.
 
 The dashboard is at http://localhost:8080/.
 
+Extra scenarios, with the backend running (each one resets the data first):
+
+```bash
+backend/scripts/chain-scam.sh          # money passed along a chain: 45000 held, 5000 withdrawn
+backend/scripts/employer-salaries.sh   # a false alarm: an employer is frozen at the 8th salary
+```
+
+Known limit: the rule looks for money being split, so a straight chain with one receiver at
+each step is not flagged.
+
 Status: the scam demo works end to end (42000 held, 8000 withdrawn). Releasing a hold and the
 case report are not built yet.
