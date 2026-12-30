@@ -54,7 +54,7 @@ public class SecurityConfig {
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         // Static dashboard shell loads so users can sign in cleanly
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css", "/app.js", "/favicon.ico")
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/bank.html", "/styles.css", "/app.js", "/favicon.ico")
                         .permitAll()
                         // Auth check & read endpoints require any authenticated role
                         .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
