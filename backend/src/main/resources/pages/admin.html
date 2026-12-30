@@ -5,15 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuleTrace admin</title>
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #0b0f19; color: #dde3ee; }
-  main { max-width: 900px; margin: auto; padding: 24px; }
-  a { color: #7aa7ff; margin-right: 16px; }
-  table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; }
-  th, td { border-bottom: 1px solid #263047; padding: 8px; text-align: left; vertical-align: top; }
-  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
-                  background: #141b2b; color: inherit; }
-  button { cursor: pointer; }
-  #message { min-height: 1.5em; color: #ffb4a8; }
+  body { margin: 0; min-height: 100vh; color: #14143A; font: 15px/1.5 Manrope, system-ui, sans-serif;
+         background: #F6F7FF radial-gradient(900px 480px at 8% -8%, rgba(91,61,245,.16), transparent 70%); background-attachment: fixed; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1, h2 { color: #2A1A8F; }
+  a { color: #5B3DF5; margin-right: 16px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #D5D9F5; }
+  th { background: #ECEEFF; color: #3F4277; }
+  input, select, button, textarea { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid #B4BBEB; background: #fff; color: #14143A; }
+  button { cursor: pointer; background: linear-gradient(90deg, #5B3DF5, #8B5CF6); border-color: transparent; color: #fff; font-weight: 600; }
+  textarea { width: 100%; box-sizing: border-box; font: 13px/1.5 monospace; }
+  input[type=checkbox] { accent-color: #5B3DF5; }
+  label { margin-right: 12px; }
+  #message { color: #E11D48; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
+  .card { flex: 1; min-width: 160px; padding: 14px 16px; background: #fff; border: 1px solid #D5D9F5; border-top: 4px solid; border-radius: 10px; }
+  .card small { display: block; color: #6A6D9C; }
+  .card b { font: 700 26px monospace; }
+  .graph { height: 420px; margin: 14px 0; background: #fff; border: 1px solid #D5D9F5; border-radius: 10px; }
 </style>
 </head>
 <body>

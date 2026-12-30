@@ -1,4 +1,4 @@
-/* MuleTrace Dashboard — Obsidian Ledger UI with live Cytoscape.js graph polling every 2s */
+/* MuleTrace dashboard: live Cytoscape graph, polled every 2s. Styling follows DESIGN.md. */
 (() => {
   const POLL_MS = 2000;
   const MAX_FEED_ROWS = 60;
@@ -19,7 +19,16 @@
     layoutSig: "",
     pendingRelease: null,
     accountFilter: "all", // "all" | "frozen" | "mule" | "held" | "victim"
+    initialLoadDone: false,
+    freshTxIds: new Map(), // txId -> expiresAt ms (900ms warm flash)
+    prevKpis: { held: null, source: null, lost: null, cases: null },
+    edgeFlowRaf: null,
+    edgeFlowOffset: 0,
+    lastEdgeFlowTick: 0,
   };
+
+  const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hasFinePointer = () => window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
   const el = (id) => document.getElementById(id);
 
@@ -111,92 +120,29 @@
           selector: "node",
           style: {
             "label": "data(label)",
-            "color": "#dfe2f0",
-            "font-family": "Inter, system-ui, sans-serif",
+            "color": "#14143A",
+            "font-family": "Manrope, sans-serif",
             "font-size": 10.5,
-            "font-weight": 600,
+            "font-weight": 700,
             "line-height": 1.32,
             "text-wrap": "wrap",
             "text-max-width": 86,
             "text-valign": "center",
             "text-halign": "center",
-            "background-color": "#131c31",
+            "background-color": "#FFFFFF",
             "border-width": 2,
-            "border-color": "#64748b",
-            "width": 58,
-            "height": 58,
-          },
-        },
-        {
-          selector: 'node[role="VICTIM"]',
-          style: {
-            "border-color": "#4d8eff",
-            "border-width": 2.5,
-            "width": 66,
-            "height": 66,
-          },
-        },
-        {
-          selector: 'node[role="SUSPECT_RELEASED"]',
-          style: {
-            "background-color": "#131c31",
-            "border-color": "#4edea3",
-            "border-width": 2.5,
-            "width": 76,
-            "height": 76,
-          },
-        },
-        {
-          selector: 'node[role="SUSPECT"]',
-          style: {
-            "background-color": "#1b141a",
-            "border-color": "#ffb4ab",
-            "border-width": 3,
-            "width": 82,
-            "height": 82,
-          },
-        },
-        {
-          selector: 'node[role="MULE_HELD"]',
-          style: {
-            "border-color": "#ffb95f",
-            "border-width": 2.5,
-            "width": 78,
-            "height": 78,
-          },
-        },
-        {
-          selector: 'node[role="MULE_CLEAR"]',
-          style: {
-            "border-color": "#8c909f",
-            "border-style": "dashed",
-            "border-width": 2,
-            "width": 66,
-            "height": 66,
-          },
-        },
-        {
-          selector: 'node[role="BLOCKED_TARGET"]',
-          style: {
-            "border-color": "#8c909f",
-            "border-width": 2,
+            "border-color": "#7C80B0",
             "width": 60,
             "height": 60,
           },
         },
-        {
-          selector: 'node[role="CASH_OUT"]',
-          style: {
-            "shape": "diamond",
-            "background-color": "#1e152a",
-            "border-color": "#c084fc",
-            "border-width": 2.5,
-            "color": "#e9d5ff",
-            "font-size": 9.5,
-            "width": 86,
-            "height": 58,
-          },
-        },
+        { selector: 'node[role="VICTIM"]', style: { "background-color": "#DBEAFE", "border-color": "#2563EB", "border-width": 2.5, "width": 68, "height": 68 } },
+        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#D1FAE5", "border-color": "#059669", "border-width": 2.5, "color": "#065F46", "width": 78, "height": 78 } },
+        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#FFE4EA", "border-color": "#E11D48", "border-width": 3, "color": "#9F1239", "width": 84, "height": 84 } },
+        { selector: 'node[role="MULE_HELD"]', style: { "background-color": "#FFEDD5", "border-color": "#F97316", "border-width": 2.5, "color": "#7C2D12", "width": 80, "height": 80 } },
+        { selector: 'node[role="MULE_CLEAR"]', style: { "background-color": "#ECEEFF", "border-color": "#7C80B0", "border-style": "dashed", "border-width": 2, "color": "#3F4277", "width": 68, "height": 68 } },
+        { selector: 'node[role="BLOCKED_TARGET"]', style: { "background-color": "#FFFFFF", "border-color": "#9BA0D0", "border-width": 2, "color": "#3F4277", "width": 62, "height": 62 } },
+        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#F3E8FF", "border-color": "#9333EA", "border-width": 2.5, "color": "#6B21A8", "font-size": 9.5, "width": 88, "height": 60 } },
         {
           selector: "edge",
           style: {
@@ -204,66 +150,44 @@
             "target-arrow-shape": "triangle",
             "arrow-scale": 0.95,
             "width": 1.8,
-            "line-color": "#4b5568",
-            "target-arrow-color": "#4b5568",
+            "line-color": "#7C80B0",
+            "target-arrow-color": "#7C80B0",
             "label": "data(label)",
-            "font-family": "JetBrains Mono, ui-monospace, monospace",
+            "font-family": "JetBrains Mono, monospace",
             "font-size": 10,
-            "font-weight": 500,
-            "color": "#c2c6d6",
+            "font-weight": 600,
+            "color": "#14143A",
             "text-rotation": "none",
             "text-background-shape": "roundrectangle",
-            "text-background-color": "#171c25",
+            "text-background-color": "#FFFFFF",
             "text-background-opacity": 0.96,
             "text-background-padding": 4,
             "text-border-width": 1,
-            "text-border-opacity": 0.65,
-            "text-border-color": "#4b5568",
+            "text-border-opacity": 0.9,
+            "text-border-color": "#D5D9F5",
           },
         },
-        {
-          selector: 'edge[kind="SOURCE"]',
-          style: {
-            "width": 2.2,
-            "line-color": "#4d8eff",
-            "target-arrow-color": "#4d8eff",
-            "color": "#adc6ff",
-            "text-border-color": "#4d8eff",
-          },
-        },
-        {
-          selector: 'edge[kind="CASE"]',
-          style: {
-            "width": 2,
-            "line-color": "#ffb95f",
-            "target-arrow-color": "#ffb95f",
-            "color": "#ffb95f",
-            "text-border-color": "#ffb95f",
-          },
-        },
-        {
-          selector: 'edge[kind="WITHDRAWAL"]',
-          style: {
-            "width": 2,
-            "line-color": "#c084fc",
-            "target-arrow-color": "#c084fc",
-            "color": "#e9d5ff",
-            "text-border-color": "#c084fc",
-          },
-        },
-        {
-          selector: 'edge[kind="BLOCKED"]',
-          style: {
-            "width": 2,
-            "line-style": "dashed",
-            "line-color": "#ffb4ab",
-            "target-arrow-color": "#ffb4ab",
-            "color": "#ffb4ab",
-            "text-border-color": "#ffb4ab",
-          },
-        },
+        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.4, "line-color": "#2563EB", "target-arrow-color": "#2563EB", "color": "#1D4ED8", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#2563EB" } },
+        { selector: 'edge[kind="CASE"]', style: { "width": 2.4, "line-color": "#F97316", "target-arrow-color": "#F97316", "color": "#C2410C", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#F97316" } },
+        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2.2, "line-color": "#9333EA", "target-arrow-color": "#9333EA", "color": "#7E22CE", "line-style": "dashed", "line-dash-pattern": [5, 5], "text-border-color": "#9333EA" } },
+        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2.2, "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": "#E11D48", "target-arrow-color": "#E11D48", "color": "#E11D48", "text-border-color": "#FDA4AF" } },
       ],
     });
+    startEdgeFlowLoop();
+  }
+
+  function startEdgeFlowLoop() {
+    if (prefersReducedMotion() || state.edgeFlowRaf) return;
+    const step = (ts) => {
+      state.edgeFlowRaf = requestAnimationFrame(step);
+      if (!state.cy || ts - state.lastEdgeFlowTick < 50) return;
+      state.lastEdgeFlowTick = ts;
+      const activeEdges = state.cy.edges('[kind="CASE"], [kind="SOURCE"], [kind="WITHDRAWAL"]');
+      if (activeEdges.length === 0) return;
+      state.edgeFlowOffset = (state.edgeFlowOffset + 1.2) % 28;
+      activeEdges.style("line-dash-offset", -state.edgeFlowOffset);
+    };
+    state.edgeFlowRaf = requestAnimationFrame(step);
   }
 
   function buildNodeRole(accInfo, isBlockedTarget = false) {
@@ -482,8 +406,21 @@
     }
   }
 
+  function tickKpi(id, nextVal, key) {
+    const node = el(id);
+    const prev = state.prevKpis[key];
+    state.prevKpis[key] = nextVal;
+    if (prev !== null && prev !== nextVal && !prefersReducedMotion()) {
+      node.classList.remove("kpi-tick");
+      void node.offsetWidth; // restart crisp 240ms numeric tick
+      node.classList.add("kpi-tick");
+    }
+  }
+
   function renderKpis() {
-    el("kpi-cases").textContent = String(state.cases.length);
+    const casesStr = String(state.cases.length);
+    el("kpi-cases").textContent = casesStr;
+    tickKpi("kpi-cases", casesStr, "cases");
     const c = state.selectedCase;
     const checkEl = el("kpi-check-sub");
     if (!c) {
@@ -492,6 +429,9 @@
       el("kpi-held").textContent = "₹0";
       el("kpi-held-sub").textContent = "Partial holds keep own funds usable";
       el("kpi-withdrawn").textContent = "₹0";
+      tickKpi("kpi-source", "₹0", "source");
+      tickKpi("kpi-held", "₹0", "held");
+      tickKpi("kpi-withdrawn", "₹0", "lost");
       checkEl.textContent = "Check: source = held + withdrawn";
       checkEl.className = "kpi-sub mono";
       el("kpi-risk-sub").textContent = "Threshold: 0.80";
@@ -502,11 +442,17 @@
     const lost = Number(c.withdrawnAmount);
     const pct = src > 0 ? Math.round((held / src) * 100) : 0;
 
-    el("kpi-source").textContent = formatINR(src);
+    const srcStr = formatINR(src);
+    const heldStr = formatINR(held);
+    const lostStr = formatINR(lost);
+    el("kpi-source").textContent = srcStr;
     el("kpi-source-sub").textContent = `Case #${c.id} · ${c.status}`;
-    el("kpi-held").textContent = formatINR(held);
+    el("kpi-held").textContent = heldStr;
     el("kpi-held-sub").textContent = `${pct}% protected · own funds stay usable`;
-    el("kpi-withdrawn").textContent = formatINR(lost);
+    el("kpi-withdrawn").textContent = lostStr;
+    tickKpi("kpi-source", srcStr, "source");
+    tickKpi("kpi-held", heldStr, "held");
+    tickKpi("kpi-withdrawn", lostStr, "lost");
 
     const diff = src - (held + lost);
     if (Math.abs(diff) < 0.01) {
@@ -713,35 +659,28 @@
       tbody.appendChild(tr);
       return;
     }
-
-    const recent = state.transactions.slice(-MAX_FEED_ROWS).reverse();
-    for (const tx of recent) {
+    const now = Date.now();
+    for (const [id, exp] of state.freshTxIds) {
+      if (exp <= now) state.freshTxIds.delete(id);
+    }
+    for (const tx of state.transactions.slice(-MAX_FEED_ROWS).reverse()) {
       const tr = document.createElement("tr");
-
-      const tdId = document.createElement("td");
-      tdId.className = "mono";
-      tdId.textContent = `#${tx.id}`;
-
-      const tdTime = document.createElement("td");
-      tdTime.className = "mono muted-text";
-      tdTime.textContent = formatTime(tx.createdAt);
-
-      const tdFrom = document.createElement("td");
-      tdFrom.className = "acct-name";
-      tdFrom.textContent = tx.fromName || `#${tx.from}`;
-
-      const tdTo = document.createElement("td");
-      tdTo.className = "acct-name";
-      tdTo.textContent = tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`);
-
-      const tdType = document.createElement("td");
-      tdType.className = "type-label";
-      tdType.textContent = tx.type;
-
-      const tdAmt = document.createElement("td");
-      tdAmt.className = "num mono";
-      tdAmt.textContent = formatINR(tx.amount);
-
+      if (state.freshTxIds.has(tx.id)) tr.className = "tx-fresh";
+      const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
+      const cells = [
+        ["mono", `#${tx.id}`],
+        ["mono muted-text", formatTime(tx.createdAt)],
+        ["acct-name", tx.fromName || `#${tx.from}`],
+        ["acct-name", tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`)],
+        ["type-label", tx.type],
+        ["num mono", formatINR(tx.amount)],
+      ];
+      cells.forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
       const tdStatus = document.createElement("td");
       const stBadge = document.createElement("span");
       stBadge.className = "badge " + (tx.status === "BLOCKED" ? "badge-blocked" : "badge-completed");
@@ -749,7 +688,6 @@
       tdStatus.appendChild(stBadge);
 
       const tdScore = document.createElement("td");
-      const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
       tdScore.className = "num mono " + (high ? "score-high" : tx.riskScore == null ? "muted-text" : "");
       tdScore.textContent = tx.riskScore == null ? "—" : Number(tx.riskScore).toFixed(2);
 
@@ -757,7 +695,7 @@
       const modelScore = (state.modelScores || {})[tx.id];
       tdModel.className = "num mono muted-text";
       tdModel.textContent = modelScore == null ? "—" : Number(modelScore).toFixed(2);
-      tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore, tdModel);
+      tr.append(tdStatus, tdScore, tdModel);
       tbody.appendChild(tr);
     }
   }
@@ -810,15 +748,17 @@
       showServices(status);
 
       if (Array.isArray(newTxs) && newTxs.length > 0) {
+        const exp = Date.now() + 950;
         for (const tx of newTxs) {
           if (!state.txById.has(tx.id)) {
             state.txById.add(tx.id);
             state.transactions.push(tx);
+            if (state.initialLoadDone) state.freshTxIds.set(tx.id, exp);
           }
           if (tx.id > state.afterId) state.afterId = tx.id;
         }
       }
-
+      state.initialLoadDone = true;
       if (Array.isArray(cases)) {
         state.cases = cases;
         // jump to a case the moment it appears; the user can still pick another
@@ -1005,7 +945,67 @@
     });
   }
 
+  function initCursorEffects() {
+    const layer = el("cursor-bg");
+    if (!layer || !hasFinePointer() || prefersReducedMotion()) return;
+
+    let targetX = window.innerWidth * 0.5;
+    let targetY = window.innerHeight * 0.3;
+    let curX = targetX;
+    let curY = targetY;
+    let active = false;
+    let rafId = null;
+
+    const tick = () => {
+      curX += (targetX - curX) * 0.12;
+      curY += (targetY - curY) * 0.12;
+      const nx = (curX / Math.max(window.innerWidth, 1)) - 0.5;
+      const ny = (curY / Math.max(window.innerHeight, 1)) - 0.5;
+      layer.style.setProperty("--cursor-x", `${curX.toFixed(1)}px`);
+      layer.style.setProperty("--cursor-y", `${curY.toFixed(1)}px`);
+      layer.style.setProperty("--drift-x", `${(-nx * 12).toFixed(2)}px`);
+      layer.style.setProperty("--drift-y", `${(-ny * 12).toFixed(2)}px`);
+
+      if (Math.abs(targetX - curX) > 0.25 || Math.abs(targetY - curY) > 0.25) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    const handlePointerMove = (e) => {
+      if (typeof e.clientX !== "number" || typeof e.clientY !== "number") return;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!active) {
+        active = true;
+        layer.style.setProperty("--spot-alpha", "1");
+      }
+      schedule();
+
+      const panel = e.target && e.target.closest ? e.target.closest(".panel") : null;
+      if (panel) {
+        const rect = panel.getBoundingClientRect();
+        panel.style.setProperty("--panel-x", `${(e.clientX - rect.left).toFixed(1)}px`);
+        panel.style.setProperty("--panel-y", `${(e.clientY - rect.top).toFixed(1)}px`);
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("mousemove", handlePointerMove, { passive: true });
+
+    document.addEventListener("pointerleave", () => {
+      active = false;
+      layer.style.setProperty("--spot-alpha", "0.35");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initCursorEffects();
     initGraph();
     wireControls();
     syncViewToggle();
