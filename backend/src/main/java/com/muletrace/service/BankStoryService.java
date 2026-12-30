@@ -1,7 +1,6 @@
 package com.muletrace.service;
 
 import com.muletrace.dto.BankStory;
-import com.muletrace.dto.UserBank;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -32,12 +31,8 @@ public class BankStoryService {
 
     private final RandomGenerator random = RandomGenerator.getDefault();
 
-    public BankStory write(List<UserBank> chosen, Set<Type> types) {
-        if (chosen.size() < 2) {
-            throw new BadRequestException("Add at least two banks first");
-        }
-        // a comma would break the CSV, so the name has none
-        List<String> banks = chosen.stream().map(b -> b.bank() + " " + b.city()).toList();
+    /** Needs at least two banks, without commas in their names because of the CSV. */
+    public BankStory write(List<String> banks, Set<Type> types) {
         List<String> people = new ArrayList<>(PEOPLE);
         Collections.shuffle(people);
         Iterator<String> next = people.iterator();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MuleTrace — Upload Data</title>
+<title>Upload file | MuleTrace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
@@ -158,10 +158,10 @@
     <span class="badge">SIMULATED DATA</span>
   </a>
   <nav class="nav" aria-label="Primary navigation">
-    <a href="/">Live graph</a>
+    <a href="/">Live dashboard</a>
     <a href="/me">My dashboard</a>
-    <a class="active" href="/upload">Upload data</a>
-    <a href="/admin">Admin</a>
+    <a class="active" href="/upload">Upload file</a>
+    <a href="/admin" style="display: none">Admin</a>
     <a href="/logout">Log out</a>
   </nav>
 </header>
@@ -169,11 +169,11 @@
 <main>
   <section class="hero">
     <div>
-      <span class="eyebrow">CUSTOM CSV ANALYZER · SYNTHETIC DATA ONLY</span>
-      <h1>Check your own data.</h1>
+      <span class="eyebrow">MADE-UP DATA ONLY</span>
+      <h1>Upload file</h1>
       <p class="lead">Pick a scam scenario, get made-up data for it from any AI tool, and see the scam trails and partial holds, for one bank or across several.</p>
     </div>
-    <button id="sample" class="btn-amber" type="button">Use Sample Data →</button>
+    <button id="sample" class="btn-amber" type="button">No file? Use sample data →</button>
   </section>
 
   <article class="panel">
@@ -211,7 +211,7 @@
     </article>
 
     <article class="panel">
-      <div class="panel-head"><h2>Upload &amp; trace</h2><span class="step-tag">STEP 03</span></div>
+      <div class="panel-head"><h2>Upload it</h2><span class="step-tag">STEP 03</span></div>
       <div class="panel-body">
         <input type="file" id="file" accept=".csv,.txt,text/csv" aria-label="Upload CSV file">
         <textarea id="csv" rows="11" placeholder="from,to,amount" aria-label="Payment data"></textarea>
@@ -221,11 +221,11 @@
         </div>
         <div class="btn-row">
           <span id="manyButtons" hidden><button id="checkBanks" type="button">Check all banks together</button></span>
-          <span id="oneButtons" class="btn-row"><button id="analyze" type="button">See results</button>
-            <button id="load" class="btn-secondary" type="button">Show on dashboard</button></span>
+          <span id="oneButtons" class="btn-row"><button id="load" type="button">Show on live dashboard</button>
+            <button id="analyze" class="btn-secondary" type="button">Only see results</button></span>
           <button id="saveData" class="btn-secondary" type="button">Download my file</button>
         </div>
-        <p class="hint">Results open on their own page and are not saved on the server. <strong>Show on dashboard</strong> replaces the current traffic; Reset on the live graph brings the sample data back.</p>
+        <p class="hint"><strong>Show on live dashboard</strong> replaces the sample data with yours; <strong>Back to sample data</strong> there brings it back. Results on their own page are not saved on the server.</p>
       </div>
     </article>
   </section>
@@ -380,7 +380,7 @@ Rules:
 
   // --- several banks: the server picks them and writes one prompt, so the same mule turns up in each ---
 
-  let picked = false;
+  let picked = [];
   let sample = '';
   let latest = 0;
 
@@ -389,9 +389,9 @@ Rules:
     const mine = ++latest;
     byId('copy').disabled = byId('bankSample').disabled = true;
     try {
-      if (pickBanks || !picked) await send('POST', '/api/me/banks/random');
-      picked = true;
-      const story = await send('GET', '/api/me/banks/story?' + ticked().map(t => 'type=' + t).join('&'));
+      if (pickBanks || !picked.length) picked = await send('GET', '/api/banks/random');
+      const story = await send('GET', '/api/banks/story?' + new URLSearchParams([
+          ...picked.map(b => ['bank', b]), ...ticked().map(t => ['type', t])]));
       if (mine !== latest || !many()) return;
       byId('prompt').value = story.prompt;
       sample = story.sample;
@@ -414,7 +414,7 @@ Rules:
   }
 
   byId('bankSample').onclick = () => byId('csv').value = sample;
-  send('GET', '/api/me/banks').then(data => {
+  send('GET', '/api/banks').then(data => {
     fill(byId('oneBank'), data.bankNames);
     fill(byId('city'), data.cities);
     const before = JSON.parse(sessionStorage.getItem('muletrace-ticks') || '[]');
@@ -435,5 +435,6 @@ Rules:
   byId('checkBanks').onclick = () => run(() => check('/api/analyze/banks'));
   byId('analyze').onclick = () => run(() => check('/api/analyze'));
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>
