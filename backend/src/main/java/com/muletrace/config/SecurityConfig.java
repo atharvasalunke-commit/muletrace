@@ -1,6 +1,10 @@
 package com.muletrace.config;
 
+import com.muletrace.entity.AnalystUser;
+import com.muletrace.repository.AnalystUserRepository;
+import com.muletrace.service.AnalystUserService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -8,17 +12,18 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Stateless RBAC configuration using Spring Security 7 Lambda DSL.
- * Demo credentials come from application.properties / environment variables.
+ * Stateless RBAC configuration backed by MySQL `analyst_users` (BCrypt hashes).
+ * Demo accounts are seeded on startup from application.properties / env vars.
  */
 @Configuration
 public class SecurityConfig {
@@ -29,21 +34,30 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(
-            PasswordEncoder encoder,
+    public UserDetailsService userDetailsService(AnalystUserRepository users) {
+        return username -> {
+            AnalystUser u = users.findById(username)
+                    .orElseThrow(() -> new UsernameNotFoundException("Unknown analyst: " + username));
+            var authorities = AnalystUserService.parseRoles(u.getRoles()).stream()
+                    .map(SimpleGrantedAuthority::new)
+                    .toList();
+            return new User(u.getUsername(), u.getPasswordHash(), authorities);
+        };
+    }
+
+    @Bean
+    public ApplicationRunner seedDemoAnalysts(
+            AnalystUserService analystUsers,
             @Value("${muletrace.auth.viewer-password}") String viewerPassword,
             @Value("${muletrace.auth.maker-password}") String makerPassword,
             @Value("${muletrace.auth.checker-password}") String checkerPassword,
             @Value("${muletrace.auth.admin-password}") String adminPassword) {
-        return new InMemoryUserDetailsManager(
-                User.withUsername("viewer").password(encoder.encode(viewerPassword))
-                        .roles("VIEWER").build(),
-                User.withUsername("maker").password(encoder.encode(makerPassword))
-                        .roles("MAKER").build(),
-                User.withUsername("checker").password(encoder.encode(checkerPassword))
-                        .roles("CHECKER").build(),
-                User.withUsername("admin").password(encoder.encode(adminPassword))
-                        .roles("ADMIN", "MAKER", "CHECKER").build());
+        return args -> {
+            analystUsers.ensureSeedUser("viewer", viewerPassword, "ROLE_VIEWER");
+            analystUsers.ensureSeedUser("maker", makerPassword, "ROLE_MAKER");
+            analystUsers.ensureSeedUser("checker", checkerPassword, "ROLE_CHECKER");
+            analystUsers.ensureSeedUser("admin", adminPassword, "ROLE_ADMIN,ROLE_MAKER,ROLE_CHECKER");
+        };
     }
 
     @Bean
@@ -53,9 +67,11 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
-                        // Static dashboard shell loads so users can sign in cleanly
+                        // Static dashboard shell loads so users can sign in or register
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/bank.html", "/styles.css", "/app.js", "/favicon.ico")
                         .permitAll()
+                        // Self-signup endpoint (restricted to VIEWER / MAKER roles only)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         // Auth check & read endpoints require any authenticated role
                         .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
                         // Simulator & transfer actions

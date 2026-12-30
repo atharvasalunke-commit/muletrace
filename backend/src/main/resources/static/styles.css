@@ -809,6 +809,18 @@ tr.row-released td:first-child { box-shadow: inset 3px 0 0 var(--green-soft); }
 .role-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .muted-left { color: var(--text-secondary); font-size: 12.5px; margin: 0; line-height: 1.45; }
 
+.auth-tabs-wrap {
+  padding: 12px 18px 0;
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+}
+.muted-inline {
+  color: var(--text-muted);
+  font-weight: 400;
+}
 .field {
   display: flex;
   flex-direction: column;
@@ -816,7 +828,7 @@ tr.row-released td:first-child { box-shadow: inset 3px 0 0 var(--green-soft); }
   font-size: 12px;
   color: var(--text-secondary);
 }
-.field input, .allowlist-form input {
+.field input, .field select, .allowlist-form input {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -825,7 +837,7 @@ tr.row-released td:first-child { box-shadow: inset 3px 0 0 var(--green-soft); }
   font-family: var(--sans);
   font-size: 13px;
 }
-.field input:focus, .allowlist-form input:focus {
+.field input:focus, .field select:focus, .allowlist-form input:focus {
   outline: none;
   border-color: var(--blue);
 }

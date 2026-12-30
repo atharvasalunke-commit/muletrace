@@ -37,33 +37,64 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Analyst Sign-In Modal (RBAC via HTTP Basic in memory only) -->
+  <!-- Analyst Sign-In / Create Account Modal (RBAC via HTTP Basic in memory only) -->
   <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
     <div class="modal-card">
       <div class="modal-head">
         <h3 id="login-title">Analyst Sign In</h3>
+        <span class="badge badge-sim">DEMO DEFAULTS</span>
+      </div>
+      <div class="auth-tabs-wrap">
+        <div class="segmented auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button type="button" class="seg-btn active" id="auth-tab-signin" role="tab" aria-selected="true">Sign In</button>
+          <button type="button" class="seg-btn" id="auth-tab-register" role="tab" aria-selected="false">Create Account</button>
+        </div>
       </div>
       <form id="login-form">
         <div class="modal-body">
-          <p class="muted-left">Sign in with your RBAC role to access MuleTrace APIs. Demo roles: <strong>viewer</strong> (read-only), <strong>maker</strong> (request release), <strong>checker</strong> (approve release &amp; rollout mode), <strong>admin</strong>.</p>
-          <div class="role-chips">
-            <button type="button" class="filter-tab" data-user="viewer">viewer</button>
-            <button type="button" class="filter-tab" data-user="maker">maker</button>
-            <button type="button" class="filter-tab" data-user="checker">checker</button>
-            <button type="button" class="filter-tab" data-user="admin">admin</button>
+          <p class="muted-left">Click a demo role chip to auto-fill its default password (<strong>DEMO ONLY</strong> — override <code>MULETRACE_*_PASSWORD</code> in production).</p>
+          <div class="role-chips" aria-label="Demo role quick-fill">
+            <button type="button" class="filter-tab" data-user="viewer" title="Read-only · default: viewer-demo">viewer</button>
+            <button type="button" class="filter-tab" data-user="maker" title="Request release · default: maker-demo">maker</button>
+            <button type="button" class="filter-tab active" data-user="checker" title="Approve release &amp; rollout mode · default: checker-demo">checker</button>
+            <button type="button" class="filter-tab" data-user="admin" title="Full access · default: admin-demo">admin</button>
           </div>
           <label class="field">
             <span>Username</span>
-            <input id="login-user" type="text" autocomplete="username" required />
+            <input id="login-user" type="text" autocomplete="username" value="checker" required />
           </label>
           <label class="field">
-            <span>Password</span>
-            <input id="login-pass" type="password" autocomplete="current-password" required />
+            <span>Password <span class="muted-inline" id="login-pass-hint">(demo default filled)</span></span>
+            <input id="login-pass" type="password" autocomplete="current-password" value="checker-demo" required />
           </label>
           <p class="form-error hidden" id="login-error"></p>
         </div>
         <div class="modal-actions">
           <button class="btn btn-confirm" id="login-submit" type="submit">Sign In</button>
+        </div>
+      </form>
+      <form id="register-form" class="hidden">
+        <div class="modal-body">
+          <p class="muted-left">Create a new analyst account stored in MySQL with a BCrypt password hash. Self-signup allows <strong>VIEWER</strong> or <strong>MAKER</strong> only; <strong>CHECKER</strong> / <strong>ADMIN</strong> require admin provisioning.</p>
+          <label class="field">
+            <span>Username (3–32 chars: letters, numbers, ., _, -)</span>
+            <input id="reg-user" type="text" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" placeholder="e.g. sanil.analyst" required />
+          </label>
+          <label class="field">
+            <span>Password (min 6 characters)</span>
+            <input id="reg-pass" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="Choose a password" required />
+          </label>
+          <label class="field">
+            <span>Role</span>
+            <select id="reg-role" required>
+              <option value="MAKER">MAKER — Run traffic, transfers &amp; request releases</option>
+              <option value="VIEWER">VIEWER — Read-only dashboard observer</option>
+            </select>
+          </label>
+          <p class="form-error hidden" id="reg-error"></p>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-confirm" id="reg-submit" type="submit">Create Account &amp; Sign In</button>
         </div>
       </form>
     </div>

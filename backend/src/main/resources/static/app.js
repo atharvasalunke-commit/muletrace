@@ -13,6 +13,14 @@
     AUTO_HOLD: "Auto-places temporary partial holds on flagged trails",
   };
 
+  // DEMO ONLY quick-fill passwords (override MULETRACE_*_PASSWORD in production)
+  const DEMO_PASSWORDS = {
+    viewer: "viewer-demo",
+    maker: "maker-demo",
+    checker: "checker-demo",
+    admin: "admin-demo",
+  };
+
   const state = {
     authHeader: null,
     user: null, // { username, roles: [...] }
@@ -73,7 +81,32 @@
     el("poll-label").textContent = text;
   }
 
+  function setAuthTab(tab) {
+    const isReg = tab === "register";
+    el("login-title").textContent = isReg ? "Create Analyst Account" : "Analyst Sign In";
+    el("auth-tab-signin").classList.toggle("active", !isReg);
+    el("auth-tab-signin").setAttribute("aria-selected", String(!isReg));
+    el("auth-tab-register").classList.toggle("active", isReg);
+    el("auth-tab-register").setAttribute("aria-selected", String(isReg));
+    el("login-form").classList.toggle("hidden", isReg);
+    el("register-form").classList.toggle("hidden", !isReg);
+    el("login-error").classList.add("hidden");
+    el("reg-error").classList.add("hidden");
+  }
+
+  function fillDemoRole(role) {
+    const pass = DEMO_PASSWORDS[role];
+    if (!pass) return;
+    el("login-user").value = role;
+    el("login-pass").value = pass;
+    el("login-pass-hint").textContent = `(demo default for ${role})`;
+    document.querySelectorAll("[data-user]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.user === role);
+    });
+  }
+
   function openLoginModal(errMsg = "") {
+    setAuthTab("signin");
     const modal = el("login-modal");
     modal.classList.remove("hidden");
     const errEl = el("login-error");
@@ -88,6 +121,7 @@
   function closeLoginModal() {
     el("login-modal").classList.add("hidden");
     el("login-error").classList.add("hidden");
+    el("reg-error").classList.add("hidden");
   }
 
   function syncUserUI() {
@@ -917,6 +951,7 @@
       syncUserUI();
       closeLoginModal();
       el("login-pass").value = "";
+      el("login-pass-hint").textContent = "(click a demo role chip to fill)";
       showToast(`Signed in as ${me.username}.`, "ok");
       await pollOnce();
     } catch {
@@ -924,10 +959,55 @@
     }
   }
 
+  async function handleRegister(e) {
+    e.preventDefault();
+    const errEl = el("reg-error");
+    const btn = el("reg-submit");
+    const username = el("reg-user").value.trim().toLowerCase();
+    const password = el("reg-pass").value;
+    const role = el("reg-role").value;
+    errEl.classList.add("hidden");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, role }),
+      });
+      const text = await res.text();
+      let data = null;
+      if (text) {
+        try { data = JSON.parse(text); } catch { data = null; }
+      }
+      if (!res.ok) {
+        errEl.textContent = (data && data.error) || `Registration failed (${res.status})`;
+        errEl.classList.remove("hidden");
+        return;
+      }
+      state.authHeader = "Basic " + btoa(username + ":" + password);
+      const me = await apiFetch("/api/auth/me", { fromLogin: true });
+      state.user = me;
+      syncUserUI();
+      closeLoginModal();
+      el("reg-user").value = "";
+      el("reg-pass").value = "";
+      showToast(`Account created & signed in as ${me.username}.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      errEl.textContent = err.message || "Registration failed.";
+      errEl.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function handleLogout() {
     state.authHeader = null;
     state.user = null;
     syncUserUI();
+    el("login-pass").value = "";
+    el("login-pass-hint").textContent = "(click a demo role chip to fill)";
+    document.querySelectorAll("[data-user]").forEach((btn) => btn.classList.remove("active"));
     setPollStatus("idle", "Sign in");
     openLoginModal();
   }
@@ -1327,12 +1407,15 @@
 
   function wireControls() {
     el("login-form").addEventListener("submit", handleLogin);
+    el("register-form").addEventListener("submit", handleRegister);
+    el("auth-tab-signin").addEventListener("click", () => setAuthTab("signin"));
+    el("auth-tab-register").addEventListener("click", () => setAuthTab("register"));
     el("btn-logout").addEventListener("click", handleLogout);
     document.querySelectorAll("[data-user]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        el("login-user").value = btn.dataset.user;
-        el("login-pass").focus();
-      });
+      btn.addEventListener("click", () => fillDemoRole(btn.dataset.user));
+    });
+    el("login-pass").addEventListener("input", () => {
+      el("login-pass-hint").textContent = "";
     });
 
     el("btn-start").addEventListener("click", handleStart);

@@ -211,4 +211,42 @@ class ProductionControlsTest extends BackendTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
+
+    @Test
+    void selfSignupAllowsViewerOrMakerAndBlocksPrivilegedRoles() throws Exception {
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"bad.admin\",\"password\":\"secret12\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"bad.checker\",\"password\":\"secret12\",\"role\":\"CHECKER\"}"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new.maker\",\"password\":\"secret12\",\"role\":\"MAKER\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("new.maker"))
+                .andExpect(jsonPath("$.roles[0]").value("ROLE_MAKER"));
+
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new.maker\",\"password\":\"secret12\",\"role\":\"VIEWER\"}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(get("/api/auth/me").with(httpBasic("new.maker", "secret12")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("new.maker"));
+
+        mvc.perform(put("/api/settings/rollout-mode")
+                        .with(httpBasic("new.maker", "secret12"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mode\":\"SHADOW\"}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_logs WHERE event_type = 'USER_REGISTERED' AND actor = 'new.maker'")
+                .query(Long.class).single()).isEqualTo(1L);
+    }
 }
