@@ -8,7 +8,6 @@ import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,10 +23,8 @@ public class TransferController {
     }
 
     @PostMapping("/transfers")
-    public TransactionResponse transfer(
-            @Valid @RequestBody TransferRequest request,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-        return transfers.transfer(request, idempotencyKey);
+    public TransactionResponse transfer(@Valid @RequestBody TransferRequest request) {
+        return transfers.transfer(request);
     }
 
     @GetMapping("/transactions")

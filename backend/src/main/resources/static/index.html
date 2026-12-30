@@ -24,51 +24,16 @@
     <div class="controls">
       <div class="poll-pill" id="poll-status" title="Polls backend every 2 seconds">
         <span class="dot dot-idle" id="poll-dot"></span>
-        <span class="mono" id="poll-label">Sign in</span>
+        <span class="mono" id="poll-label">Connecting…</span>
       </div>
-      <span class="badge badge-role hidden" id="user-badge"></span>
       <button class="btn btn-secondary" id="btn-start" type="button">Start Traffic</button>
       <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
       <button class="btn btn-ghost" id="btn-reset" type="button">Reset</button>
-      <button class="btn btn-ghost hidden" id="btn-logout" type="button">Sign Out</button>
     </div>
   </header>
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Analyst Sign-In Modal (RBAC via HTTP Basic in memory only) -->
-  <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3 id="login-title">Analyst Sign In</h3>
-      </div>
-      <form id="login-form">
-        <div class="modal-body">
-          <p class="muted-left">Sign in with your RBAC role to access MuleTrace APIs. Demo roles: <strong>viewer</strong> (read-only), <strong>maker</strong> (request release), <strong>checker</strong> (approve release &amp; rollout mode), <strong>admin</strong>.</p>
-          <div class="role-chips">
-            <button type="button" class="filter-tab" data-user="viewer">viewer</button>
-            <button type="button" class="filter-tab" data-user="maker">maker</button>
-            <button type="button" class="filter-tab" data-user="checker">checker</button>
-            <button type="button" class="filter-tab" data-user="admin">admin</button>
-          </div>
-          <label class="field">
-            <span>Username</span>
-            <input id="login-user" type="text" autocomplete="username" required />
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <input id="login-pass" type="password" autocomplete="current-password" required />
-          </label>
-          <p class="form-error hidden" id="login-error"></p>
-        </div>
-        <div class="modal-actions">
-          <button class="btn btn-confirm" id="login-submit" type="submit">Sign In</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Release / Request Release Confirmation Modal -->
   <div class="modal-backdrop hidden" id="release-modal" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -77,36 +42,16 @@
       </div>
       <div class="modal-body">
         <p id="release-modal-summary"></p>
-        <label class="field" id="release-reason-wrap">
-          <span>Reason (logged in immutable audit trail)</span>
-          <input id="release-reason" type="text" placeholder="e.g. Verified employer salary run" />
-        </label>
-        <p class="modal-note" id="release-modal-note">Protected by RBAC, Maker-Checker approval (maker ≠ checker), and immutable MySQL audit logs.</p>
+        <p class="modal-note">Demo mode: no login required. In production, releasing a hold requires analyst authentication, maker-checker approval, and an immutable audit log.</p>
       </div>
       <div class="modal-actions">
         <button class="btn btn-secondary" id="release-cancel" type="button">Cancel</button>
-        <button class="btn btn-confirm" id="release-confirm" type="button">Confirm</button>
+        <button class="btn btn-confirm" id="release-confirm" type="button">Confirm Release</button>
       </div>
     </div>
   </div>
 
   <main class="shell">
-    <!-- Rollout Mode & Live Infrastructure Bar -->
-    <section class="ops-bar" aria-label="Rollout mode and infrastructure status">
-      <div class="rollout-group">
-        <span class="section-cap inline-cap">Rollout Mode</span>
-        <div class="segmented" role="group" aria-label="Rollout mode selector">
-          <button class="seg-btn" data-mode="SHADOW" type="button" title="Log alerts only, never freeze">1. Shadow</button>
-          <button class="seg-btn" data-mode="COPILOT" type="button" title="Wait for analyst Approve Hold click">2. Co-pilot</button>
-          <button class="seg-btn active" data-mode="AUTO_HOLD" type="button" title="Auto freeze suspect &amp; hold tainted funds">3. Auto Hold</button>
-        </div>
-        <span class="ops-hint" id="mode-hint">Auto-places temporary partial holds on flagged trails</span>
-      </div>
-      <div class="infra-pills">
-        <span class="infra-pill" id="redis-pill"><i class="dot dot-idle" id="redis-dot"></i><span class="mono" id="redis-label">Redis: —</span></span>
-      </div>
-    </section>
-
     <section class="kpis" aria-label="Case totals">
       <article class="kpi-card">
         <span class="kpi-accent accent-blue"></span>
@@ -212,11 +157,6 @@
               </div>
             </div>
 
-            <div class="copilot-banner hidden" id="copilot-banner">
-              <span id="copilot-text">Awaiting analyst approval before freezing or holding funds.</span>
-              <button class="btn btn-confirm btn-sm" id="btn-approve-hold" type="button">Approve Hold</button>
-            </div>
-
             <div class="subsection">
               <h4>Why it was flagged</h4>
               <div class="reason-list" id="case-reasons"></div>
@@ -261,19 +201,14 @@
       </aside>
     </section>
 
-    <!-- Bottom Tabbed Governance & Operations Console -->
     <section class="panel feed-panel">
       <div class="panel-head">
-        <div class="console-tabs" role="tablist" aria-label="Operations console views">
-          <button class="filter-tab active" data-tab="transfers" type="button" role="tab">Live Transfers <span class="tab-count" id="cnt-tx">0</span></button>
-          <button class="filter-tab" data-tab="approvals" type="button" role="tab">Maker-Checker Approvals <span class="tab-count" id="cnt-approvals">0</span></button>
-          <button class="filter-tab" data-tab="allowlist" type="button" role="tab">Allowlist <span class="tab-count" id="cnt-allowlist">0</span></button>
-          <button class="filter-tab" data-tab="audit" type="button" role="tab">Audit Log <span class="tab-count" id="cnt-audit">0</span></button>
+        <div>
+          <h2>Live Transfers</h2>
+          <p class="panel-sub" id="feed-sub">0 transactions loaded · newest first</p>
         </div>
-        <p class="panel-sub" id="console-sub">0 transactions loaded · newest first</p>
       </div>
-
-      <div id="tab-transfers" class="table-wrap feed-wrap">
+      <div class="table-wrap feed-wrap">
         <table class="mini-table feed-table">
           <thead>
             <tr>
@@ -289,69 +224,6 @@
           </thead>
           <tbody id="feed-body">
             <tr><td colspan="8" class="muted-empty">No transactions yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div id="tab-approvals" class="hidden table-wrap feed-wrap">
-        <table class="mini-table feed-table">
-          <thead>
-            <tr>
-              <th>Req #</th>
-              <th>Case</th>
-              <th>Account</th>
-              <th>Maker</th>
-              <th>Checker</th>
-              <th>Reason</th>
-              <th>Status</th>
-              <th class="num">Action</th>
-            </tr>
-          </thead>
-          <tbody id="approvals-body">
-            <tr><td colspan="8" class="muted-empty">No release requests yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div id="tab-allowlist" class="hidden">
-        <form class="allowlist-form" id="allowlist-form">
-          <input id="allowlist-account" type="number" min="1" placeholder="Account ID (e.g. 20 for Employer)" required />
-          <input id="allowlist-reason" type="text" placeholder="Reason (e.g. Verified payroll account)" required />
-          <button class="btn btn-secondary btn-sm" type="submit">Add to Allowlist</button>
-        </form>
-        <div class="table-wrap feed-wrap">
-          <table class="mini-table feed-table">
-            <thead>
-              <tr>
-                <th>Account ID</th>
-                <th>Reason</th>
-                <th>Added By</th>
-                <th>Added At (UTC)</th>
-                <th class="num">Action</th>
-              </tr>
-            </thead>
-            <tbody id="allowlist-body">
-              <tr><td colspan="5" class="muted-empty">No allowlisted employers or merchants yet.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div id="tab-audit" class="hidden table-wrap feed-wrap">
-        <table class="mini-table feed-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Time (UTC)</th>
-              <th>Event</th>
-              <th>Actor</th>
-              <th>Case</th>
-              <th>Account</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody id="audit-body">
-            <tr><td colspan="7" class="muted-empty">No audit events yet.</td></tr>
           </tbody>
         </table>
       </div>

@@ -26,7 +26,8 @@ Edit only the folders your human owns.
   problem has failed 3 times.
 - Never edit, skip or weaken a test just to make it or CI pass.
 - Never make up model results. Report only numbers from a run.
-- Do not add features, libraries or services that are not in the design. *(Updated 30 Dec: Sanil explicitly approved adding Spring Security RBAC, Maker-Checker approvals, immutable audit log, allowlists, SQL row locks + idempotency keys, 3-step rollout modes SHADOW/COPILOT/AUTO_HOLD, and Redis 24h counters — Kafka was removed to keep CI and local setup lean. See `docker-compose.yml` and `.github/workflows/ci.yml`.)*
+- Do not add features, libraries or services that are not in the design. No login, Kafka,
+  Redis, WebSocket, React or microservices.
 - Read API keys from environment variables. Never commit secrets or the dataset.
 - Log real bugs in `docs/challenges.md`: what broke, why, how it was fixed.
 - After each stage, report in under 10 lines: what works, how to try it, what you assumed,

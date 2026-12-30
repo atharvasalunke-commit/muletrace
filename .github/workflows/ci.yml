@@ -18,24 +18,11 @@ jobs:
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-root"
           --health-interval=5s --health-retries=20
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s --health-retries=10
     env:
       DB_TEST_URL: jdbc:mysql://127.0.0.1:3306/muletrace_test
       DB_PASSWORD: ci-only
-      REDIS_HOST: 127.0.0.1
-      REDIS_PORT: 6379
     steps:
       - uses: actions/checkout@v4
-      - name: Allow Flyway triggers on MySQL 8.4
-        run: |
-          CID=$(docker ps -qf "ancestor=mysql:8.4")
-          docker exec "$CID" mysql -uroot -pci-only-root -e "SET GLOBAL log_bin_trust_function_creators = 1;"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
