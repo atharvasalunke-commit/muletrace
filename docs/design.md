@@ -43,6 +43,8 @@ An account can spend balance - held_amount. Holding only the scam money keeps an
 - The table is called fraud_cases because CASE is a reserved word in MySQL.
 
 ## API contract
+**Added on 30 Dec:** login with a staff role and a security role. See `contracts/README.md`.
+
 Both of us build against this contract, so agree on it in the first hour and don’t change it alone.
 
 ### Backend to model: POST /score

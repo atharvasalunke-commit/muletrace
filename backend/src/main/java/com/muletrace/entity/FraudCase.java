@@ -50,6 +50,10 @@ public class FraudCase {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    /** The last generated report. */
+    @Column(columnDefinition = "text")
+    private String report;
+
     protected FraudCase() {
     }
 
@@ -72,6 +76,10 @@ public class FraudCase {
         if (held.compareTo(BigDecimal.ZERO) == 0) {
             this.status = CaseStatus.CLOSED;
         }
+    }
+
+    public void setReport(String report) {
+        this.report = report;
     }
 
     public Long getId() {

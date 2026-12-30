@@ -31,6 +31,7 @@ public class SimulatorService {
     private final TransferWorker worker;
     private final TransferService transfers;
     private final SeedService seed;
+    private final CounterService counters;
     private final TransactionRepository transactions;
     private final long stepMillis;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
@@ -41,7 +42,9 @@ public class SimulatorService {
     private volatile int generation;
 
     public SimulatorService(TransferWorker worker, TransferService transfers, SeedService seed,
-            TransactionRepository transactions, @Value("${muletrace.simulator.step-delay}") Duration stepDelay) {
+            TransactionRepository transactions, @Value("${muletrace.simulator.step-delay}") Duration stepDelay,
+            CounterService counters) {
+        this.counters = counters;
         this.worker = worker;
         this.transfers = transfers;
         this.seed = seed;
@@ -75,6 +78,7 @@ public class SimulatorService {
         }
         worker.run(() -> {
             seed.reset();
+            counters.clear();
             return null;
         });
         scamStarted = false;

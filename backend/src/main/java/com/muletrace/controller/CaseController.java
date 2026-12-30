@@ -3,9 +3,12 @@ package com.muletrace.controller;
 import com.muletrace.dto.CaseResponse;
 import com.muletrace.dto.CaseSummary;
 import com.muletrace.dto.ReleaseRequest;
+import com.muletrace.dto.ReportResponse;
 import com.muletrace.service.CaseService;
+import com.muletrace.service.ReportService;
 import com.muletrace.service.TransferWorker;
 import jakarta.validation.Valid;
+import java.security.Principal;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,8 +23,10 @@ public class CaseController {
 
     private final CaseService cases;
     private final TransferWorker worker;
+    private final ReportService reports;
 
-    public CaseController(CaseService cases, TransferWorker worker) {
+    public CaseController(CaseService cases, TransferWorker worker, ReportService reports) {
+        this.reports = reports;
         this.cases = cases;
         this.worker = worker;
     }
@@ -37,7 +42,13 @@ public class CaseController {
     }
 
     @PostMapping("/{id}/release")
-    public CaseResponse release(@PathVariable long id, @Valid @RequestBody ReleaseRequest request) {
-        return worker.run(() -> cases.release(id, request.accountId()));
+    public CaseResponse release(@PathVariable long id, @Valid @RequestBody ReleaseRequest request, Principal user) {
+        String name = user.getName();
+        return worker.run(() -> cases.release(id, request.accountId(), name));
+    }
+
+    @PostMapping("/{id}/report")
+    public ReportResponse report(@PathVariable long id) {
+        return worker.run(() -> reports.write(id));
     }
 }

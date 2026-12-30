@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuleTrace admin</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #0b0f19; color: #dde3ee; }
+  main { max-width: 900px; margin: auto; padding: 24px; }
+  a { color: #7aa7ff; margin-right: 16px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; }
+  th, td { border-bottom: 1px solid #263047; padding: 8px; text-align: left; vertical-align: top; }
+  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #34405c;
+                  background: #141b2b; color: inherit; }
+  button { cursor: pointer; }
+  #message { min-height: 1.5em; color: #ffb4a8; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">Dashboard</a><a href="/logout">Log out</a></p>
+  <h1>MuleTrace admin</h1>
+  <p>All data is simulated.</p>
+
+  <h2>Verified accounts</h2>
+  <p>A verified account, such as an employer, is not flagged when it pays many people.
+     Only a security officer can change this list.</p>
+  <form id="add">
+    <input id="account" type="number" min="1" placeholder="Account id" required>
+    <input id="reason" placeholder="Why it is trusted" maxlength="200" size="36" required>
+    <button>Verify</button>
+  </form>
+  <p id="message"></p>
+  <table><thead><tr><th>Id</th><th>Name</th><th>Reason</th><th>Added by</th><th></th></tr></thead>
+    <tbody id="allowlist"></tbody></table>
+
+  <h2>Live activity, last 24 hours</h2>
+  <p>Counted in Redis: <b id="redis">...</b></p>
+  <table><thead><tr><th>Account</th><th>Transfers out</th><th>Receivers</th><th>Transfers in</th><th>Payers</th></tr></thead>
+    <tbody id="counters"></tbody></table>
+
+  <h2>Activity log</h2>
+  <table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
+    <tbody id="audit"></tbody></table>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+
+  async function call(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  // textContent, so that typed text is never read as HTML
+  function row(cells) {
+    const tr = document.createElement('tr');
+    for (const cell of cells) {
+      const td = document.createElement('td');
+      if (cell instanceof Node) td.append(cell); else td.textContent = cell;
+      tr.append(td);
+    }
+    return tr;
+  }
+
+  async function change(url, options) {
+    byId('message').textContent = '';
+    try {
+      await call(url, options);
+      await load();
+    } catch (e) {
+      byId('message').textContent = e.message;
+    }
+  }
+
+  async function load() {
+    try {
+      const [accounts, log, live] = await Promise.all(
+        [call('/api/allowlist'), call('/api/audit'), call('/api/counters')]);
+      byId('redis').textContent = live.redis;
+      byId('counters').replaceChildren(...live.accounts.map(c =>
+        row([c.name, c.transfersOut, c.receivers, c.transfersIn, c.payers])));
+      byId('allowlist').replaceChildren(...accounts.map(a => {
+        const button = document.createElement('button');
+        button.textContent = 'Remove';
+        button.onclick = () => change('/api/allowlist/' + a.accountId, { method: 'DELETE' });
+        return row([a.accountId, a.name, a.reason, a.addedBy, button]);
+      }));
+      byId('audit').replaceChildren(...log.map(e =>
+        row([new Date(e.at).toLocaleString(), e.actor, e.action, e.detail])));
+    } catch (e) {
+      byId('message').textContent = e.message + ' - reload the page to log in again.';
+    }
+  }
+
+  byId('add').onsubmit = event => {
+    event.preventDefault();
+    change('/api/allowlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: Number(byId('account').value), reason: byId('reason').value })
+    });
+  };
+
+  load();
+  setInterval(load, 3000);
+</script>
+</body>
+</html>

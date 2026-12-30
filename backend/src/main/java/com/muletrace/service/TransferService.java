@@ -7,6 +7,8 @@ import com.muletrace.entity.Transaction;
 import com.muletrace.entity.TransactionStatus;
 import com.muletrace.entity.TransactionType;
 import com.muletrace.repository.AccountRepository;
+import com.muletrace.repository.AllowlistRepository;
+import com.muletrace.repository.AuditRepository;
 import com.muletrace.repository.TransactionRepository;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -21,11 +23,18 @@ public class TransferService {
     private final LedgerService ledger;
     private final RiskService riskService;
     private final CaseService cases;
+    private final CounterService counters;
+    private final AllowlistRepository allowlist;
+    private final AuditRepository audit;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
 
     public TransferService(TransferWorker worker, LedgerService ledger, RiskService riskService,
-            CaseService cases, AccountRepository accounts, TransactionRepository transactions) {
+            CaseService cases, AccountRepository accounts, TransactionRepository transactions,
+            AllowlistRepository allowlist, AuditRepository audit, CounterService counters) {
+        this.counters = counters;
+        this.allowlist = allowlist;
+        this.audit = audit;
         this.cases = cases;
         this.worker = worker;
         this.ledger = ledger;
@@ -43,11 +52,17 @@ public class TransferService {
         // committed here, before the slow model call
         Transaction tx = ledger.record(request);
         if (tx.getStatus() == TransactionStatus.COMPLETED && tx.getType() == TransactionType.TRANSFER) {
+            counters.record(tx);
             Risk risk = riskService.assess(tx.getId());
             tx.setRiskScore(risk.score());
             tx = transactions.save(tx);
             if (risk.flagged()) {
-                cases.flag(tx, risk);
+                if (allowlist.contains(tx.getFromAccountId())) {
+                    audit.add("system", "ALLOWLIST_SKIP",
+                            "Transaction " + tx.getId() + " not flagged: the sender is verified");
+                } else {
+                    cases.flag(tx, risk);
+                }
             }
             cases.moneyArrived(tx.getToAccountId());
         }

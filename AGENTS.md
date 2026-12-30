@@ -26,12 +26,17 @@ Edit only the folders your human owns.
   problem has failed 3 times.
 - Never edit, skip or weaken a test just to make it or CI pass.
 - Never make up model results. Report only numbers from a run.
-- Do not add features, libraries or services that are not in the design. No login, Kafka,
-  Redis, WebSocket, React or microservices.
+- Do not add features, libraries or services that are not in the design. No Kafka,
+  WebSocket, React or microservices.
 - Read API keys from environment variables. Never commit secrets or the dataset.
 - Log real bugs in `docs/challenges.md`: what broke, why, how it was fixed.
 - After each stage, report in under 10 lines: what works, how to try it, what you assumed,
   and the one piece of code your human should understand.
+
+- Login with two roles, `staff` and `security`, was added on 30 Dec although the design lists
+  it under "Not building". Only `security` can release a hold.
+
+- Redis was added on 30 Dec for the live counters only. The rule always reads MySQL.
 
 ## Stack
 

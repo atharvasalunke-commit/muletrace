@@ -22,21 +22,29 @@ is blocked.
 Needs Java 25 and Docker. Once, create the database with passwords you choose:
 
 ```bash
-echo 'DB_PASSWORD=choose-one' > backend/application-local.properties   # git-ignored
+cat > backend/application-local.properties <<'END'   # git-ignored
+DB_PASSWORD=choose-one
+STAFF_PASSWORD=choose-one-for-staff
+SECURITY_PASSWORD=choose-one-for-security
+END
 docker run -d --name muletrace-mysql -p 127.0.0.1:3308:3306 \
   -e MYSQL_ROOT_PASSWORD=choose-another -e MYSQL_DATABASE=muletrace \
   -e MYSQL_USER=muletrace -e MYSQL_PASSWORD=choose-one mysql:8.4
+docker run -d --name muletrace-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 # wait about 30 seconds, then create the test database
 docker exec muletrace-mysql mysql -uroot -pchoose-another -e \
   "CREATE DATABASE muletrace_test; GRANT ALL ON muletrace_test.* TO 'muletrace'@'%'"
 ```
 
 ```bash
-docker start muletrace-mysql          # after a reboot
+docker start muletrace-mysql muletrace-redis   # after a reboot
 cd backend
 ./mvnw verify                         # tests
 ./mvnw spring-boot:run                # the app, at http://localhost:8080
 ```
+
+Log in as `staff` (view and run the demo) or `security` (can also release holds). `/logout`
+switches user.
 
 Then click **Start Traffic** and **Run Scam**. **Reset** restores the starting data.
 
@@ -52,6 +60,10 @@ The model service is optional: see [`ml-service/README.md`](ml-service/README.md
 4. A flagged account's money is followed transfer by transfer. After every trace,
    `source = scam money left + withdrawn`.
 5. A person can release a hold that was wrong.
+6. A case report is written from the case data by a fixed template, not by AI.
+7. A security officer can mark an account as verified, such as an employer, so it is not
+   flagged. An activity log records who did what. Both are at http://localhost:8080/admin.
+8. Redis keeps live 24-hour activity counts, shown at `/admin`. The rule does not read them.
 
 An XGBoost model trained on a public IBM dataset is also called, but its score is only logged:
 it did not flag our scam pattern. See [`docs/challenges.md`](docs/challenges.md).
@@ -63,6 +75,7 @@ With the app running (each script resets the data first):
 ```bash
 backend/scripts/chain-scam.sh          # money passed along a chain: 45000 held, 5000 withdrawn
 backend/scripts/employer-salaries.sh   # a false alarm: an employer is frozen at the 8th salary
+backend/scripts/employer-salaries.sh --verified   # the same, with the employer verified
 ```
 
 ## Limits
@@ -71,7 +84,7 @@ backend/scripts/employer-salaries.sh   # a false alarm: an employer is frozen at
   not flagged.
 - An honest account that splits money the same way is flagged, and a person must release it.
 - Everything a suspect received in the last 24 hours is treated as scam money.
-- There is no login, so anyone who can open the site can use every button.
+- There are only two fixed users. A real bank would use its own staff login.
 - Following money between real banks would need them to share data.
 
 Detecting mule accounts is not new (RBI's MuleHunter.ai does it). Our focus is tracing the

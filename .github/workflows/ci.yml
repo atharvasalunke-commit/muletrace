@@ -5,6 +5,10 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
       mysql:
         image: mysql:8.4
         env:

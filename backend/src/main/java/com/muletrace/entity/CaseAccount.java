@@ -8,6 +8,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "case_accounts")
@@ -34,17 +37,22 @@ public class CaseAccount {
     /** Cleared by a person as innocent. */
     private boolean released;
 
+    @Column(name = "released_by")
+    private String releasedBy;
+
+    /** UTC. */
+    @Column(name = "released_at")
+    private LocalDateTime releasedAt;
+
     protected CaseAccount() {
     }
 
-    public CaseAccount(Long caseId, Long accountId, CaseRole role, BigDecimal tainted, BigDecimal held,
-            boolean released) {
+    public CaseAccount(Long caseId, Long accountId, CaseRole role, BigDecimal tainted, BigDecimal held) {
         this.caseId = caseId;
         this.accountId = accountId;
         this.role = role;
         this.taintedAmount = tainted;
         this.heldAmount = held;
-        this.released = released;
     }
 
     public Long getAccountId() {
@@ -59,12 +67,29 @@ public class CaseAccount {
         return heldAmount;
     }
 
+    public BigDecimal getTaintedAmount() {
+        return taintedAmount;
+    }
+
+    public String getReleasedBy() {
+        return releasedBy;
+    }
+
     public boolean isReleased() {
         return released;
     }
 
-    public void releaseHold() {
+    /** A new trace keeps the record of any release. */
+    public void retraced(CaseRole newRole, BigDecimal tainted, BigDecimal held) {
+        role = newRole;
+        taintedAmount = tainted;
+        heldAmount = released ? BigDecimal.ZERO : held;
+    }
+
+    public void releaseHold(String by) {
         released = true;
+        releasedBy = by;
+        releasedAt = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
         heldAmount = BigDecimal.ZERO;
     }
 }

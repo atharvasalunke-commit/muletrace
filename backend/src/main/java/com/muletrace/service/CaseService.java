@@ -11,6 +11,7 @@ import com.muletrace.entity.FraudCase;
 import com.muletrace.entity.Transaction;
 import com.muletrace.entity.TransactionStatus;
 import com.muletrace.repository.AccountRepository;
+import com.muletrace.repository.AuditRepository;
 import com.muletrace.repository.CaseAccountRepository;
 import com.muletrace.repository.FraudCaseRepository;
 import com.muletrace.repository.TransactionRepository;
@@ -29,9 +30,11 @@ public class CaseService {
     private final CaseAccountRepository members;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
+    private final AuditRepository audit;
 
     public CaseService(FraudCaseRepository cases, CaseAccountRepository members, AccountRepository accounts,
-            TransactionRepository transactions) {
+            TransactionRepository transactions, AuditRepository audit) {
+        this.audit = audit;
         this.cases = cases;
         this.members = members;
         this.accounts = accounts;
@@ -46,10 +49,15 @@ public class CaseService {
     public void flag(Transaction trigger, Risk risk) {
         List<FraudCase> open = cases.findForAlert(trigger.getFromAccountId(),
                 List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN, trigger.getCreatedAt().minusHours(24));
-        FraudCase fraudCase = open.isEmpty()
+        boolean isNew = open.isEmpty();
+        FraudCase fraudCase = isNew
                 ? cases.save(new FraudCase(trigger, risk.score(), risk.reasons()))
                 : open.getFirst();
         apply(fraudCase);
+        if (isNew) {
+            audit.add("system", "CASE_OPENED",
+                    "Case " + fraudCase.getId() + " on account " + trigger.getFromAccountId());
+        }
     }
 
     /** More money sent to a frozen suspect is traced too. */
@@ -66,11 +74,11 @@ public class CaseService {
             long accountId = entry.getKey();
             CaseRole role = accountId == suspect ? CaseRole.SUSPECT
                     : trace.victims().contains(accountId) ? CaseRole.VICTIM : CaseRole.MULE;
-            boolean released = members.findById(new CaseAccountId(fraudCase.getId(), accountId))
-                    .map(CaseAccount::isReleased)
-                    .orElse(false);
-            BigDecimal held = released || role == CaseRole.VICTIM ? BigDecimal.ZERO : entry.getValue();
-            members.save(new CaseAccount(fraudCase.getId(), accountId, role, entry.getValue(), held, released));
+            BigDecimal traced = role == CaseRole.VICTIM ? BigDecimal.ZERO : entry.getValue();
+            CaseAccount member = members.findById(new CaseAccountId(fraudCase.getId(), accountId))
+                    .orElseGet(() -> new CaseAccount(fraudCase.getId(), accountId, role, entry.getValue(), traced));
+            member.retraced(role, entry.getValue(), traced);
+            BigDecimal held = members.save(member).getHeldAmount();
             totalHeld = totalHeld.add(held);
         }
         fraudCase.totals(trace.source(), totalHeld, trace.withdrawn());
@@ -105,7 +113,7 @@ public class CaseService {
     }
 
     @Transactional
-    public CaseResponse release(long caseId, long accountId) {
+    public CaseResponse release(long caseId, long accountId, String releasedBy) {
         FraudCase c = cases.findById(caseId).orElseThrow(() -> new NotFoundException("Unknown case: " + caseId));
         CaseAccount member = members.findById(new CaseAccountId(caseId, accountId))
                 .orElseThrow(() -> new NotFoundException("Account " + accountId + " is not in case " + caseId));
@@ -113,7 +121,8 @@ public class CaseService {
             throw new BadRequestException("Cannot release a victim account");
         }
 
-        member.releaseHold();
+        member.releaseHold(releasedBy);
+        audit.add(releasedBy, "RELEASE", "Case " + caseId + ", account " + accountId);
         members.saveAndFlush(member);
 
         BigDecimal remainingHeld = members.findByCaseIdOrderByAccountId(caseId).stream()

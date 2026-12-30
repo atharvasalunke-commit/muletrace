@@ -3,6 +3,13 @@
 These files are the agreement between `backend/`, `ml-service/` and the dashboard.
 Do not change a file or an expected value here without both teammates agreeing.
 
+## Login
+
+Every page and API call needs a login. The browser uses the built-in page at `/login` (and
+`/logout` to leave); scripts use basic auth. Users: `staff` and `security`. Without a login
+the API answers 401. `POST /api/cases/{id}/release` needs `security`, otherwise it answers 403
+with `error.json`.
+
 ## Conventions
 
 - Backend: `http://localhost:8080`. Model service: `http://localhost:8000`.
@@ -25,6 +32,19 @@ Do not change a file or an expected value here without both teammates agreeing.
 | 8 and up | other people | normal traffic and extra scenarios |
 
 Normal traffic never uses accounts 1 to 7, so the demo numbers stay exact.
+
+## Verified accounts and activity log
+
+| Endpoint | Who | Body or response |
+|---|---|---|
+| GET /api/allowlist | any user | `[{"accountId":20,"name":"Employer","reason":"...","addedBy":"security","addedAt":"..."}]` |
+| POST /api/allowlist | security | `{"accountId":20,"reason":"Registered employer"}`; answers with the list |
+| DELETE /api/allowlist/{accountId} | security | `{"status":"REMOVED"}` |
+| GET /api/counters | any user | `{"redis":"UP","accounts":[{"accountId":2,"name":"C","transfersOut":4,"receivers":4,"transfersIn":1,"payers":1}]}` |
+| GET /api/audit | any user | newest first: `[{"id":1,"at":"...","actor":"security","action":"RELEASE","detail":"..."}]` |
+
+A verified account is never flagged as a suspect, but scam money it receives is still held.
+Reset empties the list and keeps the log. The page for both is `/admin`.
 
 ## Model service
 
@@ -49,8 +69,8 @@ the rule. Agreed on 30 Dec because the trained model did not flag the demo scam
 | GET /api/transactions?afterId=0 | none | `transactions-response.json` |
 | GET /api/cases | none | `cases-response.json` |
 | GET /api/cases/{id} | none | `case-response.json` |
-| POST /api/cases/{id}/release (later stage) | `release-request.json` | same shape as `case-response.json` |
-| POST /api/cases/{id}/report (later stage) | none | `report-response.json` |
+| POST /api/cases/{id}/release | `release-request.json` | same shape as `case-response.json` |
+| POST /api/cases/{id}/report | none | `report-response.json` |
 
 - `POST /api/transfers` returns 200 even when the transfer is `BLOCKED` (frozen sender, or
   not enough spendable money). 400 is for bad input, such as an unknown account.

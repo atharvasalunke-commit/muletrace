@@ -36,6 +36,8 @@ public class SeedService implements ApplicationRunner {
     /** DELETE, not TRUNCATE, so transaction ids are never reused. */
     public void reset() {
         transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM allowlist").update();
+            // the activity log is kept
             jdbc.sql("DELETE FROM case_accounts").update();
             jdbc.sql("DELETE FROM fraud_cases").update();
             jdbc.sql("DELETE FROM transactions").update();
