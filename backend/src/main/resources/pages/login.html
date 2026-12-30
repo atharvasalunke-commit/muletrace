@@ -15,33 +15,78 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background-color: #FAF7F2;
-    background-image:
-      radial-gradient(640px circle at 18% 20%, rgba(180,83,9,.07), transparent 65%),
-      radial-gradient(rgba(122,112,101,.22) 1px, transparent 1px);
-    background-size: auto, 24px 24px;
+    background: #F2ECE1;
     color: #1C1917;
     font: 14px/1.5 "Manrope", sans-serif;
+    position: relative;
+    overflow-x: hidden;
   }
-  .auth-shell {
+
+  /* Full-bleed looping background video */
+  .bg-video {
+    position: fixed;
+    inset: 0;
     width: 100%;
-    max-width: 1080px;
-    min-height: 640px;
-    display: grid;
-    grid-template-columns: 44% 56%;
-    background: #FFFFFF;
-    border: 1px solid #C9BCAA;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 28px 72px rgba(28,25,23,.15);
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    z-index: 0;
+    pointer-events: none;
   }
-  main.form-pane {
-    padding: 36px 34px 32px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    background: #FFFFFF;
+  .bg-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at center, rgba(250,247,242,.08) 0%, rgba(28,25,23,.28) 100%),
+      linear-gradient(180deg, rgba(250,247,242,.20) 0%, rgba(250,247,242,.12) 50%, rgba(28,25,23,.22) 100%);
+  }
+
+  .status-corner {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(250,247,242,.86);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(201,188,170,.85);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    color: #3E2723;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #067647;
+    animation: live-pulse 2s ease-in-out infinite;
+  }
+  @keyframes live-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .45; transform: scale(.86); }
+  }
+
+  main {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 428px;
+    padding: 36px 32px 30px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(18px) saturate(1.25);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    border: 1px solid rgba(255, 255, 255, 0.82);
     border-top: 3px solid #3E2723;
+    border-radius: 8px;
+    box-shadow: 0 32px 84px rgba(28, 25, 23, 0.24), 0 0 0 1px rgba(201, 188, 170, 0.45);
   }
   .brand {
     display: flex;
@@ -52,7 +97,7 @@
     font-weight: 800;
     letter-spacing: -0.03em;
     color: #3E2723;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
   .mark {
     width: 32px;
@@ -72,8 +117,8 @@
     font-weight: 600;
     letter-spacing: .04em;
     color: #92400E;
-    background: rgba(180,83,9,.085);
-    border: 1px solid rgba(180,83,9,.36);
+    background: rgba(180,83,9,.10);
+    border: 1px solid rgba(180,83,9,.38);
     border-radius: 3px;
     padding: 2px 8px;
   }
@@ -88,7 +133,7 @@
   }
   .lead { color: #575049; font-weight: 300; margin: 0 0 22px; font-size: 14.5px; }
   .demo-box {
-    background: #FAF7F2;
+    background: rgba(250, 247, 242, 0.85);
     border: 1px dashed #C9BCAA;
     border-radius: 4px;
     padding: 10px 12px;
@@ -130,14 +175,14 @@
     padding: 10px 12px;
     font: inherit;
     color: #1C1917;
-    background: #FAF7F2;
+    background: rgba(250, 247, 242, 0.92);
     border: 1px solid #C9BCAA;
     border-radius: 4px;
   }
   input:focus { outline: none; border-color: #B45309; background: #FFFFFF; }
   .show { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #575049; margin-bottom: 18px; }
   input[type=checkbox] { accent-color: #3E2723; }
-  button[type=submit], #submit {
+  #submit {
     width: 100%;
     padding: 12px;
     font-family: "Manrope", sans-serif;
@@ -157,139 +202,38 @@
   a { color: #B45309; font-weight: 600; text-decoration: none; }
   a:hover { text-decoration: underline; }
 
-  /* Right split-screen video panel */
-  .media-pane {
-    position: relative;
-    background: #F2ECE1;
-    border-left: 1px solid #DED4C3;
-    overflow: hidden;
-    min-height: 460px;
-  }
-  .hero-video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center;
-    display: block;
-  }
-  .media-scrim {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(180deg, rgba(28,25,23,.14) 0%, transparent 28%, transparent 50%, rgba(28,25,23,.72) 100%);
-  }
-  .media-pill {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 11px;
-    border-radius: 999px;
-    background: rgba(250,247,242,.88);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(201,188,170,.8);
-    font-family: "JetBrains Mono", monospace;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    color: #3E2723;
-  }
-  .media-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #067647;
-    animation: live-pulse 2s ease-in-out infinite;
-  }
-  @keyframes live-pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: .45; transform: scale(.86); }
-  }
-  .media-caption {
-    position: absolute;
-    left: 28px;
-    right: 28px;
-    bottom: 28px;
-    color: #FFFDF9;
-    pointer-events: none;
-  }
-  .media-eyebrow {
-    font-family: "JetBrains Mono", monospace;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: .08em;
-    color: #FFD07B;
-    display: block;
-    margin-bottom: 6px;
-  }
-  .media-caption h2 {
-    margin: 0 0 8px;
-    font-family: "Bricolage Grotesque", sans-serif;
-    font-size: 28px;
-    font-weight: 800;
-    line-height: 1.08;
-    letter-spacing: -0.03em;
-  }
-  .media-caption p {
-    margin: 0;
-    max-width: 420px;
-    font-size: 13.5px;
-    font-weight: 300;
-    color: rgba(255,253,249,.88);
-    line-height: 1.5;
-  }
-
-  @media (max-width: 880px) {
-    .auth-shell { grid-template-columns: 1fr; max-width: 460px; }
-    .media-pane { order: -1; min-height: 240px; border-left: none; border-bottom: 1px solid #DED4C3; }
-    .media-caption h2 { font-size: 22px; }
-    main.form-pane { padding: 28px 24px; }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .media-dot { animation: none; }
+    .status-dot { animation: none; }
   }
 </style>
 </head>
 <body>
-<div class="auth-shell">
-  <main class="form-pane">
-    <div class="brand"><span class="mark">M</span>MuleTrace<span class="sim">SIMULATED DATA</span></div>
-    <h1>Log in</h1>
-    <p class="lead">Trace scam money and hold only what is tainted.</p>
-    <div class="demo-box">
-      <div class="demo-head"><span>Demo quick-fill</span><span class="demo-tag">DEMO ONLY</span></div>
-      <div class="demo-chips">
-        <button type="button" class="demo-chip active" data-user="security">security</button>
-        <button type="button" class="demo-chip" data-user="staff">staff</button>
-      </div>
-    </div>
-    <form id="form">
-      <label class="field">Username
-        <input type="text" id="username" value="security" autocomplete="username" autocapitalize="none" required autofocus></label>
-      <label class="field">Password
-        <input type="password" class="secret" id="password" value="security-demo" autocomplete="current-password" required></label>
-      <label class="show"><input type="checkbox" id="show"> Show password</label>
-      <button id="submit" type="submit">Log in</button>
-    </form>
-    <p id="message" role="alert"></p>
-    <p class="switch">New here? <a href="/register">Create an account</a></p>
-  </main>
+<video class="bg-video" id="hero-video" src="/assets/login-hero.mp4" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+<div class="bg-scrim" aria-hidden="true"></div>
+<span class="status-corner" aria-hidden="true"><i class="status-dot"></i>INTRA-BANK TRACE · LIVE</span>
 
-  <aside class="media-pane" aria-label="MuleTrace money trail animation">
-    <video class="hero-video" id="hero-video" src="/assets/login-hero.mp4" autoplay muted loop playsinline preload="auto"></video>
-    <div class="media-scrim" aria-hidden="true"></div>
-    <span class="media-pill"><i class="media-dot" aria-hidden="true"></i>INTRA-BANK TRACE · LIVE</span>
-    <div class="media-caption">
-      <span class="media-eyebrow">SURGICAL PARTIAL HOLDS</span>
-      <h2>Hold only what is tainted.</h2>
-      <p>Freeze the suspect account, trace stolen funds oldest-first across mule hops, and keep innocent balances usable.</p>
+<main>
+  <div class="brand"><span class="mark">M</span>MuleTrace<span class="sim">SIMULATED DATA</span></div>
+  <h1>Log in</h1>
+  <p class="lead">Trace scam money and hold only what is tainted.</p>
+  <div class="demo-box">
+    <div class="demo-head"><span>Demo quick-fill</span><span class="demo-tag">DEMO ONLY</span></div>
+    <div class="demo-chips">
+      <button type="button" class="demo-chip active" data-user="security">security</button>
+      <button type="button" class="demo-chip" data-user="staff">staff</button>
     </div>
-  </aside>
-</div>
+  </div>
+  <form id="form">
+    <label class="field">Username
+      <input type="text" id="username" value="security" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label class="field">Password
+      <input type="password" class="secret" id="password" value="security-demo" autocomplete="current-password" required></label>
+    <label class="show"><input type="checkbox" id="show"> Show password</label>
+    <button id="submit" type="submit">Log in</button>
+  </form>
+  <p id="message" role="alert"></p>
+  <p class="switch">New here? <a href="/register">Create an account</a></p>
+</main>
 <script>
   const byId = id => document.getElementById(id);
   const form = byId('form'), message = byId('message'), submit = byId('submit');
