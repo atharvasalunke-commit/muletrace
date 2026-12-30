@@ -111,19 +111,23 @@ class CaseApiTest extends BackendTest {
         assertThat(jdbc.sql("SELECT held_amount FROM accounts WHERE id = 4").query(BigDecimal.class).single())
                 .isEqualByComparingTo("0");
 
-        // release suspect C while M3 & M4 remain held — C must unfreeze and be able to spend again
+        // release suspect C while M3 & M4 remain held — C must unfreeze and clear its hold
         JsonNode afterC = release(caseId, 2);
         assertThat(afterC.get("heldAmount").decimalValue()).isEqualByComparingTo("16000");
         assertThat(afterC.get("status").asString()).isEqualTo("OPEN");
         assertThat(jdbc.sql("SELECT status FROM accounts WHERE id = 2").query(String.class).single())
                 .isEqualTo("ACTIVE");
-        pay(2, 7, 1000, "COMPLETED");
+        assertThat(jdbc.sql("SELECT held_amount FROM accounts WHERE id = 2").query(BigDecimal.class).single())
+                .isEqualByComparingTo("0");
 
         // release remaining mules — case closes cleanly
         release(caseId, 5);
         JsonNode closed = release(caseId, 6);
         assertThat(closed.get("heldAmount").decimalValue()).isEqualByComparingTo("0");
         assertThat(closed.get("status").asString()).isEqualTo("CLOSED");
+
+        // once unfrozen and case is closed, C can spend again (note: a 5th split within 24h re-triggers the rule)
+        pay(2, 7, 1000, "COMPLETED");
     }
 
     private JsonNode release(long caseId, long accountId) throws Exception {
