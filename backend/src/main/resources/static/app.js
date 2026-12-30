@@ -18,6 +18,7 @@
     toastTimer: null,
     layoutSig: "",
     pendingRelease: null,
+    accountFilter: "all", // "all" | "frozen" | "mule" | "held" | "victim"
   };
 
   const el = (id) => document.getElementById(id);
@@ -587,10 +588,62 @@
       reasonsList.appendChild(card);
     });
 
+    const allAccounts = c.accounts || [];
+    const counts = {
+      all: allAccounts.length,
+      frozen: allAccounts.filter((a) => a.status === "FROZEN").length,
+      mule: allAccounts.filter((a) => a.role === "MULE").length,
+      held: allAccounts.filter((a) => Number(a.heldAmount) > 0).length,
+      victim: allAccounts.filter((a) => a.role === "VICTIM").length,
+    };
+    el("cnt-all").textContent = String(counts.all);
+    el("cnt-frozen").textContent = String(counts.frozen);
+    el("cnt-mule").textContent = String(counts.mule);
+    el("cnt-held").textContent = String(counts.held);
+    el("cnt-victim").textContent = String(counts.victim);
+
+    const activeFilter = state.accountFilter;
+    document.querySelectorAll(".filter-tab").forEach((tab) => {
+      const isActive = tab.dataset.filter === activeFilter;
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", String(isActive));
+    });
+
+    const filtered = allAccounts.filter((acc) => {
+      if (activeFilter === "frozen") return acc.status === "FROZEN";
+      if (activeFilter === "mule") return acc.role === "MULE";
+      if (activeFilter === "held") return Number(acc.heldAmount) > 0;
+      if (activeFilter === "victim") return acc.role === "VICTIM";
+      return true;
+    });
+
     const tbody = el("case-accounts-body");
     tbody.replaceChildren();
-    for (const acc of c.accounts || []) {
+    if (filtered.length === 0) {
+      const emptyLabels = {
+        frozen: "No frozen accounts in this case.",
+        mule: "No mule accounts in this case.",
+        held: "No accounts currently have held funds.",
+        victim: "No victim accounts in this case.",
+        all: "No accounts on this trail.",
+      };
       const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "muted-empty";
+      td.textContent = emptyLabels[activeFilter] || emptyLabels.all;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    for (const acc of filtered) {
+      const tr = document.createElement("tr");
+      if (acc.status === "FROZEN") tr.className = "row-frozen";
+      else if (acc.role === "VICTIM") tr.className = "row-victim";
+      else if (acc.role === "SUSPECT") tr.className = "row-released";
+      else if (Number(acc.heldAmount) > 0) tr.className = "row-mule-held";
+      else tr.className = "row-mule-clear";
 
       const tdName = document.createElement("td");
       tdName.className = "acct-name";
@@ -791,6 +844,7 @@
       state.selectedCase = null;
       state.autoSwitchedCaseId = null;
       state.viewMode = "all";
+      state.accountFilter = "all";
       state.layoutSig = "";
       syncViewToggle();
       el("case-report-text").classList.add("hidden");
@@ -883,6 +937,13 @@
     el("btn-fit").addEventListener("click", () => {
       if (state.cy) state.cy.fit(undefined, 40);
     });
+    document.querySelectorAll(".filter-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.accountFilter = tab.dataset.filter || "all";
+        renderCaseDetail();
+      });
+    });
+
     el("release-cancel").addEventListener("click", closeReleaseModal);
     el("release-modal-close").addEventListener("click", closeReleaseModal);
     el("release-confirm").addEventListener("click", confirmRelease);

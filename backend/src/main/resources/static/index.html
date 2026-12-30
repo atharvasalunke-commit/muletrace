@@ -163,7 +163,16 @@
             </div>
 
             <div class="subsection">
-              <h4>Accounts on the trail</h4>
+              <div class="subsection-head">
+                <h4>Accounts on the trail</h4>
+                <div class="filter-tabs" id="account-filters" role="tablist" aria-label="Classify accounts on the trail">
+                  <button class="filter-tab active" data-filter="all" type="button" role="tab">All <span class="tab-count" id="cnt-all">0</span></button>
+                  <button class="filter-tab" data-filter="frozen" type="button" role="tab">Frozen <span class="tab-count" id="cnt-frozen">0</span></button>
+                  <button class="filter-tab" data-filter="mule" type="button" role="tab">Mules <span class="tab-count" id="cnt-mule">0</span></button>
+                  <button class="filter-tab" data-filter="held" type="button" role="tab">Held <span class="tab-count" id="cnt-held">0</span></button>
+                  <button class="filter-tab" data-filter="victim" type="button" role="tab">Victim <span class="tab-count" id="cnt-victim">0</span></button>
+                </div>
+              </div>
               <div class="bordered-table">
                 <table class="mini-table">
                   <thead>
