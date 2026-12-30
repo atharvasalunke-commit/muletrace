@@ -20,7 +20,7 @@ focus is tracing the money and holding only part of a balance (aligned with RBI'
 
 ## Scale, Safety & 3-Step Rollout (Added 30 Dec)
 
-- **Speed & Concurrency:** Apache Kafka (`muletrace.transfers`) event stream + Redis 24h rolling sorted-set counters + MySQL pessimistic row locks (`SELECT ... FOR UPDATE`, ordered by account ID) + optional `Idempotency-Key` header on `POST /api/transfers`.
+- **Speed & Concurrency:** Redis 24h rolling sorted-set counters + MySQL pessimistic row locks (`SELECT ... FOR UPDATE`, ordered by account ID) + optional `Idempotency-Key` header on `POST /api/transfers`.
 - **Security (RBAC):** Spring Security stateless HTTP Basic with BCrypt demo roles (override via env vars `MULETRACE_*_PASSWORD`):
   - `viewer` / `viewer-demo` — read-only dashboard & audit trail
   - `maker` / `maker-demo` — simulator, allowlist, Co-pilot `Approve Hold`, **Request Release**
@@ -36,7 +36,7 @@ focus is tracing the money and holding only part of a balance (aligned with RBI'
 Needs Java 25 and Docker Desktop:
 
 ```bash
-docker compose up -d          # MySQL 8.4 (:3308), Redis 7 (:6379), Kafka 3.9 KRaft (:9092)
+docker compose up -d          # MySQL 8.4 (:3308), Redis 7 (:6379)
 # wait ~25s, then create test DB once:
 docker exec muletrace-mysql mysql -uroot -proot-local -e \
   "CREATE DATABASE IF NOT EXISTS muletrace_test; GRANT ALL ON muletrace_test.* TO 'muletrace'@'%'"
@@ -45,7 +45,7 @@ cd backend
 DB_PASSWORD=muletrace-local ./mvnw spring-boot:run   # http://localhost:8080
 ```
 
-Tests (requires MySQL, Redis, and Kafka running):
+Tests (requires MySQL and Redis running):
 
 ```bash
 cd backend

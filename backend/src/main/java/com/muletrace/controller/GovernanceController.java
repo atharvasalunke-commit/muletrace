@@ -11,8 +11,6 @@ import com.muletrace.service.AllowlistService;
 import com.muletrace.service.AuditLogService;
 import com.muletrace.service.RedisCounterService;
 import com.muletrace.service.SettingsService;
-import com.muletrace.service.TransferEventConsumer;
-import com.muletrace.service.TransferEventPublisher;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -37,19 +35,14 @@ public class GovernanceController {
     private final AuditLogService audit;
     private final ReleaseApprovalRequestRepository releaseRequests;
     private final RedisCounterService redisCounters;
-    private final TransferEventPublisher eventPublisher;
-    private final TransferEventConsumer eventConsumer;
 
     public GovernanceController(SettingsService settings, AllowlistService allowlist, AuditLogService audit,
-            ReleaseApprovalRequestRepository releaseRequests, RedisCounterService redisCounters,
-            TransferEventPublisher eventPublisher, TransferEventConsumer eventConsumer) {
+            ReleaseApprovalRequestRepository releaseRequests, RedisCounterService redisCounters) {
         this.settings = settings;
         this.allowlist = allowlist;
         this.audit = audit;
         this.releaseRequests = releaseRequests;
         this.redisCounters = redisCounters;
-        this.eventPublisher = eventPublisher;
-        this.eventConsumer = eventConsumer;
     }
 
     @GetMapping("/auth/me")
@@ -105,9 +98,6 @@ public class GovernanceController {
     public Map<String, Object> systemStatus() {
         return Map.of(
                 "rolloutMode", settings.rolloutMode().name(),
-                "redisStatus", redisCounters.ping(),
-                "kafkaEnabled", eventPublisher.isEnabled(),
-                "kafkaTopic", eventPublisher.getTopic(),
-                "kafkaConsumedCount", eventConsumer.consumedCount());
+                "redisStatus", redisCounters.ping());
     }
 }

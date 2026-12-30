@@ -24,13 +24,12 @@ public class TransferService {
     private final AllowlistService allowlist;
     private final AuditLogService audit;
     private final RedisCounterService redisCounters;
-    private final TransferEventPublisher eventPublisher;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
 
     public TransferService(TransferWorker worker, LedgerService ledger, RiskService riskService,
             CaseService cases, AllowlistService allowlist, AuditLogService audit,
-            RedisCounterService redisCounters, TransferEventPublisher eventPublisher,
+            RedisCounterService redisCounters,
             AccountRepository accounts, TransactionRepository transactions) {
         this.cases = cases;
         this.worker = worker;
@@ -39,7 +38,6 @@ public class TransferService {
         this.allowlist = allowlist;
         this.audit = audit;
         this.redisCounters = redisCounters;
-        this.eventPublisher = eventPublisher;
         this.accounts = accounts;
         this.transactions = transactions;
     }
@@ -84,7 +82,6 @@ public class TransferService {
 
         TransactionResponse response = toResponse(tx, names());
         redisCounters.record(tx);
-        eventPublisher.publish(response);
         return response;
     }
 

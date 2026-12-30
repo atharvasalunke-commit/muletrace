@@ -205,8 +205,7 @@ class ProductionControlsTest extends BackendTest {
         mvc.perform(get("/api/system/status").with(httpBasic("viewer", "viewer-demo")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rolloutMode").value("AUTO_HOLD"))
-                .andExpect(jsonPath("$.redisStatus").value("UP"))
-                .andExpect(jsonPath("$.kafkaEnabled").value(true));
+                .andExpect(jsonPath("$.redisStatus").value("UP"));
 
         mvc.perform(get("/api/accounts/8/redis-metrics").with(httpBasic("viewer", "viewer-demo")))
                 .andExpect(status().isOk())

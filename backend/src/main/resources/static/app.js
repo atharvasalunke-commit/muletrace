@@ -1,6 +1,6 @@
 /* MuleTrace Dashboard — Obsidian Ledger UI
  * Supports RBAC Sign-In (HTTP Basic in memory only), 3-Step Rollout Modes (SHADOW/COPILOT/AUTO_HOLD),
- * Maker-Checker Release Approvals, Allowlist, Immutable Audit Log, and live Redis/Kafka telemetry.
+ * Maker-Checker Release Approvals, Allowlist, Immutable Audit Log, and live Redis telemetry.
  */
 (() => {
   const POLL_MS = 2000;
@@ -161,9 +161,6 @@
     const rUp = s.redisStatus === "UP";
     el("redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
     el("redis-label").textContent = `Redis: ${s.redisStatus || "—"}`;
-    const kUp = Boolean(s.kafkaEnabled);
-    el("kafka-dot").className = "dot " + (kUp ? "dot-live" : "dot-idle");
-    el("kafka-label").textContent = kUp ? `Kafka: ${s.kafkaConsumedCount ?? 0} evts` : "Kafka: OFF";
   }
 
   function makeReasonIcon(index) {
