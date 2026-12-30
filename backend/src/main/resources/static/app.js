@@ -1,4 +1,4 @@
-/* MuleTrace Dashboard — polls backend every 2s per docs/design.md & contracts/README.md */
+/* MuleTrace Dashboard — Obsidian Ledger UI with live Cytoscape.js graph polling every 2s */
 (() => {
   const POLL_MS = 2000;
   const MAX_FEED_ROWS = 60;
@@ -12,6 +12,7 @@
     selectedCaseId: null,
     selectedCase: null,
     viewMode: "all", // "all" | "case"
+    autoSwitchedCaseId: null,
     polling: false,
     cy: null,
     toastTimer: null,
@@ -48,6 +49,37 @@
     el("poll-label").textContent = text;
   }
 
+  function syncViewToggle() {
+    el("btn-view-all").classList.toggle("active", state.viewMode === "all");
+    el("btn-view-case").classList.toggle("active", state.viewMode === "case");
+  }
+
+  function makeReasonIcon(index) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("width", "15");
+    svg.setAttribute("height", "15");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const p = document.createElementNS(ns, "path");
+    if (index % 2 === 0) {
+      p.setAttribute("d", "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z");
+      const l1 = document.createElementNS(ns, "line");
+      l1.setAttribute("x1", "12"); l1.setAttribute("y1", "9"); l1.setAttribute("x2", "12"); l1.setAttribute("y2", "13");
+      const l2 = document.createElementNS(ns, "line");
+      l2.setAttribute("x1", "12"); l2.setAttribute("y1", "17"); l2.setAttribute("x2", "12.01"); l2.setAttribute("y2", "17");
+      svg.append(p, l1, l2);
+    } else {
+      p.setAttribute("d", "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9");
+      svg.appendChild(p);
+    }
+    return svg;
+  }
+
   async function apiFetch(path, options = {}) {
     const headers = options.body ? { "Content-Type": "application/json", ...(options.headers || {}) } : options.headers;
     const res = await fetch(path, { ...options, headers });
@@ -77,127 +109,160 @@
           selector: "node",
           style: {
             "label": "data(label)",
-            "color": "#e8eefc",
+            "color": "#dfe2f0",
+            "font-family": "Inter, system-ui, sans-serif",
             "font-size": 10.5,
             "font-weight": 600,
+            "line-height": 1.32,
             "text-wrap": "wrap",
-            "text-max-width": 88,
+            "text-max-width": 86,
             "text-valign": "center",
             "text-halign": "center",
-            "background-color": "#334155",
+            "background-color": "#131c31",
             "border-width": 2,
             "border-color": "#64748b",
-            "width": 60,
-            "height": 60,
+            "width": 58,
+            "height": 58,
           },
         },
         {
           selector: 'node[role="VICTIM"]',
           style: {
-            "background-color": "#1d4ed8",
-            "border-color": "#60a5fa",
-            "width": 68,
-            "height": 68,
+            "border-color": "#4d8eff",
+            "border-width": 2.5,
+            "width": 66,
+            "height": 66,
           },
         },
         {
           selector: 'node[role="SUSPECT"]',
           style: {
-            "background-color": "#b91c1c",
-            "border-color": "#fca5a5",
-            "border-width": 3.5,
-            "width": 86,
-            "height": 86,
+            "background-color": "#1b141a",
+            "border-color": "#ffb4ab",
+            "border-width": 3,
+            "width": 82,
+            "height": 82,
           },
         },
         {
           selector: 'node[role="MULE_HELD"]',
           style: {
-            "background-color": "#b45309",
-            "border-color": "#fcd34d",
-            "border-width": 3,
-            "width": 80,
-            "height": 80,
+            "border-color": "#ffb95f",
+            "border-width": 2.5,
+            "width": 78,
+            "height": 78,
           },
         },
         {
           selector: 'node[role="MULE_CLEAR"]',
           style: {
-            "background-color": "#334155",
-            "border-color": "#94a3b8",
+            "border-color": "#8c909f",
             "border-style": "dashed",
-            "width": 64,
-            "height": 64,
+            "border-width": 2,
+            "width": 66,
+            "height": 66,
+          },
+        },
+        {
+          selector: 'node[role="BLOCKED_TARGET"]',
+          style: {
+            "border-color": "#8c909f",
+            "border-width": 2,
+            "width": 60,
+            "height": 60,
           },
         },
         {
           selector: 'node[role="CASH_OUT"]',
           style: {
             "shape": "diamond",
-            "background-color": "#6b21a8",
-            "border-color": "#d8b4fe",
-            "width": 68,
-            "height": 68,
+            "background-color": "#1e152a",
+            "border-color": "#c084fc",
+            "border-width": 2.5,
+            "color": "#e9d5ff",
+            "font-size": 9.5,
+            "width": 86,
+            "height": 58,
           },
         },
         {
           selector: "edge",
           style: {
-            "curve-style": "bezier",
+            "curve-style": "straight",
             "target-arrow-shape": "triangle",
-            "arrow-scale": 1.1,
-            "width": 2,
-            "line-color": "#475569",
-            "target-arrow-color": "#475569",
+            "arrow-scale": 0.95,
+            "width": 1.8,
+            "line-color": "#4b5568",
+            "target-arrow-color": "#4b5568",
             "label": "data(label)",
+            "font-family": "JetBrains Mono, ui-monospace, monospace",
             "font-size": 10,
-            "color": "#cbd5e1",
-            "text-background-color": "#0b1122",
-            "text-background-opacity": 0.85,
-            "text-background-padding": 2,
-            "text-rotation": "autorotate",
+            "font-weight": 500,
+            "color": "#c2c6d6",
+            "text-rotation": "none",
+            "text-background-shape": "roundrectangle",
+            "text-background-color": "#171c25",
+            "text-background-opacity": 0.96,
+            "text-background-padding": 4,
+            "text-border-width": 1,
+            "text-border-opacity": 0.65,
+            "text-border-color": "#4b5568",
+          },
+        },
+        {
+          selector: 'edge[kind="SOURCE"]',
+          style: {
+            "width": 2.2,
+            "line-color": "#4d8eff",
+            "target-arrow-color": "#4d8eff",
+            "color": "#adc6ff",
+            "text-border-color": "#4d8eff",
           },
         },
         {
           selector: 'edge[kind="CASE"]',
           style: {
-            "width": 3.2,
-            "line-color": "#f59e0b",
-            "target-arrow-color": "#f59e0b",
-            "color": "#fde68a",
+            "width": 2,
+            "line-color": "#ffb95f",
+            "target-arrow-color": "#ffb95f",
+            "color": "#ffb95f",
+            "text-border-color": "#ffb95f",
           },
         },
         {
           selector: 'edge[kind="WITHDRAWAL"]',
           style: {
-            "width": 2.6,
+            "width": 2,
             "line-color": "#c084fc",
             "target-arrow-color": "#c084fc",
             "color": "#e9d5ff",
+            "text-border-color": "#c084fc",
           },
         },
         {
           selector: 'edge[kind="BLOCKED"]',
           style: {
-            "width": 3,
+            "width": 2,
             "line-style": "dashed",
-            "line-color": "#ef4444",
-            "target-arrow-color": "#ef4444",
-            "color": "#fca5a5",
+            "line-color": "#ffb4ab",
+            "target-arrow-color": "#ffb4ab",
+            "color": "#ffb4ab",
+            "text-border-color": "#ffb4ab",
           },
         },
       ],
     });
   }
 
-  function buildNodeRole(accInfo) {
-    if (!accInfo) return "NORMAL";
-    if (accInfo.role === "VICTIM") return "VICTIM";
-    if (accInfo.role === "SUSPECT") return "SUSPECT";
-    if (accInfo.role === "MULE") {
-      return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
+  function buildNodeRole(accInfo, isBlockedTarget = false) {
+    if (accInfo) {
+      if (accInfo.role === "VICTIM") return "VICTIM";
+      if (accInfo.role === "SUSPECT") return "SUSPECT";
+      if (accInfo.role === "MULE") {
+        return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
+      }
     }
-    return "NORMAL";
+    return isBlockedTarget ? "BLOCKED_TARGET" : "NORMAL";
   }
 
   function renderGraph() {
@@ -206,9 +271,14 @@
     const caseDetail = state.selectedCase;
     const caseAccMap = new Map();
     const caseTxIds = new Set();
+    const suspectIds = new Set();
+    const victimIds = new Set();
     if (caseDetail) {
       for (const acc of caseDetail.accounts || []) {
-        caseAccMap.set(String(acc.id), acc);
+        const key = String(acc.id);
+        caseAccMap.set(key, acc);
+        if (acc.role === "SUSPECT") suspectIds.add(key);
+        if (acc.role === "VICTIM") victimIds.add(key);
       }
       for (const tr of caseDetail.transfers || []) {
         caseTxIds.add(tr.id);
@@ -218,24 +288,38 @@
     const useCaseOnly = state.viewMode === "case" && caseDetail;
     const nodesMap = new Map();
     const edgesList = [];
+    let completedCount = 0;
+    let blockedCount = 0;
 
-    const addNode = (id, rawName) => {
+    const addNode = (id, rawName, isBlockedTarget = false) => {
       const key = String(id);
       if (nodesMap.has(key)) return;
       if (key === CASH_NODE_ID) {
-        nodesMap.set(key, { data: { id: key, label: "CASH\nOUT", role: "CASH_OUT" } });
+        nodesMap.set(key, { data: { id: key, label: "CASH OUT", role: "CASH_OUT" } });
         return;
       }
       const info = caseAccMap.get(key);
       const displayName = (info && info.name) || rawName || `#${key}`;
-      const role = buildNodeRole(info);
+      const role = buildNodeRole(info, isBlockedTarget);
       let label = displayName;
-      if (info && info.role === "SUSPECT" && info.status === "FROZEN") {
+      if (info && info.role === "VICTIM") {
+        label += "\nACTIVE";
+      } else if (info && info.role === "SUSPECT" && info.status === "FROZEN") {
         label += `\nFROZEN\n${formatINR(info.heldAmount)}`;
-      } else if (info && Number(info.heldAmount) > 0) {
-        label += `\nHeld ${formatINR(info.heldAmount)}`;
+      } else if (info && info.role === "MULE") {
+        label += Number(info.heldAmount) > 0
+          ? `\nHeld ${formatINR(info.heldAmount)}`
+          : "\n₹0 held";
       }
       nodesMap.set(key, { data: { id: key, label, role } });
+    };
+
+    const edgeKind = (tr, isCaseEdge) => {
+      if (tr.status === "BLOCKED") return "BLOCKED";
+      if (tr.type === "WITHDRAWAL" || tr.to == null) return "WITHDRAWAL";
+      if (isCaseEdge && victimIds.has(String(tr.from))) return "SOURCE";
+      if (isCaseEdge) return "CASE";
+      return "NORMAL";
     };
 
     if (useCaseOnly) {
@@ -247,54 +331,76 @@
         const toId = tr.type === "WITHDRAWAL" || tr.to == null ? CASH_NODE_ID : String(tr.to);
         addNode(fromId);
         addNode(toId);
-        const kind = tr.status === "BLOCKED" ? "BLOCKED" : tr.type === "WITHDRAWAL" ? "WITHDRAWAL" : "CASE";
+        const kind = edgeKind(tr, true);
         const lbl = tr.status === "BLOCKED" ? `BLOCKED ${formatINR(tr.amount)}` : formatINR(tr.amount);
         edgesList.push({ data: { id: `tx-${tr.id}`, source: fromId, target: toId, label: lbl, kind } });
+        if (tr.status === "BLOCKED") blockedCount++; else completedCount++;
+      }
+      // Show blocked attempts by the suspect right alongside the case trail
+      for (const tx of state.transactions) {
+        if (tx.status === "BLOCKED" && suspectIds.has(String(tx.from)) && !caseTxIds.has(tx.id)) {
+          const fromId = String(tx.from);
+          const toId = tx.to == null ? CASH_NODE_ID : String(tx.to);
+          addNode(toId, tx.toName, true);
+          edgesList.push({
+            data: {
+              id: `tx-${tx.id}`,
+              source: fromId,
+              target: toId,
+              label: `BLOCKED ${formatINR(tx.amount)}`,
+              kind: "BLOCKED",
+            },
+          });
+          blockedCount++;
+        }
       }
     } else {
       for (const tx of state.transactions) {
         const fromId = String(tx.from);
         const toId = tx.type === "WITHDRAWAL" || tx.to == null ? CASH_NODE_ID : String(tx.to);
         addNode(fromId, tx.fromName);
-        addNode(toId, tx.toName);
-        const isCaseEdge = caseTxIds.has(tx.id);
-        let kind = "NORMAL";
-        if (tx.status === "BLOCKED") kind = "BLOCKED";
-        else if (tx.type === "WITHDRAWAL") kind = "WITHDRAWAL";
-        else if (isCaseEdge) kind = "CASE";
+        addNode(toId, tx.toName, tx.status === "BLOCKED");
+        const kind = edgeKind(tx, caseTxIds.has(tx.id));
         const lbl = tx.status === "BLOCKED" ? `BLOCKED ${formatINR(tx.amount)}` : formatINR(tx.amount);
         edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: lbl, kind } });
+        if (tx.status === "BLOCKED") blockedCount++; else completedCount++;
       }
     }
 
     const totalElements = nodesMap.size + edgesList.length;
     el("graph-empty").classList.toggle("hidden", totalElements > 0);
     el("graph-sub").textContent = useCaseOnly
-      ? `Case #${caseDetail.id} trail — ${nodesMap.size} nodes, ${edgesList.length} transfers`
-      : `${nodesMap.size} accounts, ${edgesList.length} transfers live`;
+      ? `Case #${caseDetail.id} trail · ${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`
+      : totalElements === 0
+        ? "Waiting for transfers…"
+        : `${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`;
 
-    const positions = new Map();
+    // Deterministic hierarchical layout for Selected Case (Victim -> Suspect -> Mules -> Cash Out, Blocked right)
     if (useCaseOnly) {
+      const positions = new Map();
       const victims = [];
       const suspects = [];
       const mules = [];
+      const blockedTargets = [];
       for (const node of nodesMap.values()) {
         const r = node.data.role;
         if (r === "VICTIM") victims.push(node.data.id);
         else if (r === "SUSPECT") suspects.push(node.data.id);
         else if (r === "MULE_HELD" || r === "MULE_CLEAR") mules.push(node.data.id);
+        else if (r === "BLOCKED_TARGET") blockedTargets.push(node.data.id);
       }
-      const rowLayout = (ids, y, stepX) => {
-        const startX = -((ids.length - 1) * stepX) / 2;
+      const rowLayout = (ids, y, stepX, centerX = 0) => {
+        const startX = centerX - ((ids.length - 1) * stepX) / 2;
         ids.forEach((id, i) => positions.set(id, { x: startX + i * stepX, y }));
       };
-      rowLayout(victims, 0, 150);
+      rowLayout(victims, 0, 160);
       rowLayout(suspects, 145, 160);
-      rowLayout(mules, 300, 145);
+      rowLayout(mules, 290, 145);
+      blockedTargets.forEach((id, i) => positions.set(id, { x: 265 + i * 110, y: 145 }));
       if (nodesMap.has(CASH_NODE_ID)) {
         const wdEdge = edgesList.find((e) => e.data.target === CASH_NODE_ID);
         const anchor = wdEdge && positions.get(wdEdge.data.source);
-        positions.set(CASH_NODE_ID, { x: anchor ? anchor.x : 0, y: 445 });
+        positions.set(CASH_NODE_ID, { x: anchor ? anchor.x : 0, y: 405 });
       }
       for (const node of nodesMap.values()) {
         if (!positions.has(node.data.id)) positions.set(node.data.id, { x: 0, y: 0 });
@@ -329,16 +435,16 @@
       state.layoutSig = sig;
       state.cy.resize();
       if (useCaseOnly) {
-        state.cy.fit(undefined, 42);
+        state.cy.fit(undefined, 44);
       } else {
         state.cy.layout({
           name: "cose",
           padding: 40,
-          nodeRepulsion: () => 9000,
-          idealEdgeLength: () => 115,
+          nodeRepulsion: () => 9500,
+          idealEdgeLength: () => 125,
           animate: false,
         }).run();
-        state.cy.fit(undefined, 36);
+        state.cy.fit(undefined, 38);
       }
     }
   }
@@ -346,25 +452,35 @@
   function renderKpis() {
     el("kpi-cases").textContent = String(state.cases.length);
     const c = state.selectedCase;
+    const checkEl = el("kpi-check-sub");
     if (!c) {
       el("kpi-source").textContent = "₹0";
       el("kpi-source-sub").textContent = "No active case";
       el("kpi-held").textContent = "₹0";
+      el("kpi-held-sub").textContent = "Partial holds keep own funds usable";
       el("kpi-withdrawn").textContent = "₹0";
-      el("kpi-check-sub").textContent = "Check: source = held + withdrawn";
-      el("kpi-risk-sub").textContent = "Alert threshold: 0.80";
+      checkEl.textContent = "Check: source = held + withdrawn";
+      checkEl.className = "kpi-sub mono";
+      el("kpi-risk-sub").textContent = "Threshold: 0.80";
       return;
     }
-    el("kpi-source").textContent = formatINR(c.sourceAmount);
-    el("kpi-source-sub").textContent = `Case #${c.id} (${c.status})`;
-    el("kpi-held").textContent = formatINR(c.heldAmount);
-    el("kpi-withdrawn").textContent = formatINR(c.withdrawnAmount);
-    const sum = Number(c.heldAmount) + Number(c.withdrawnAmount);
-    const ok = Math.abs(sum - Number(c.sourceAmount)) < 0.01;
-    el("kpi-check-sub").textContent = ok
-      ? `Verified: ${formatINR(c.heldAmount)} + ${formatINR(c.withdrawnAmount)} = ${formatINR(c.sourceAmount)}`
-      : `Mismatch: ${formatINR(sum)} vs ${formatINR(c.sourceAmount)}`;
-    el("kpi-risk-sub").textContent = `Selected case score: ${Number(c.riskScore).toFixed(2)}`;
+    const src = Number(c.sourceAmount);
+    const held = Number(c.heldAmount);
+    const lost = Number(c.withdrawnAmount);
+    const pct = src > 0 ? Math.round((held / src) * 100) : 0;
+
+    el("kpi-source").textContent = formatINR(src);
+    el("kpi-source-sub").textContent = `Case #${c.id} · ${c.status}`;
+    el("kpi-held").textContent = formatINR(held);
+    el("kpi-held-sub").textContent = `${pct}% protected · own funds stay usable`;
+    el("kpi-withdrawn").textContent = formatINR(lost);
+
+    const ok = Math.abs(held + lost - src) < 0.01;
+    checkEl.textContent = ok
+      ? `✓ ${formatINR(held)} + ${formatINR(lost)} = ${formatINR(src)}`
+      : `Mismatch: ${formatINR(held + lost)} vs ${formatINR(src)}`;
+    checkEl.className = "kpi-sub mono " + (ok ? "check-ok" : "check-bad");
+    el("kpi-risk-sub").textContent = `Selected score ${Number(c.riskScore).toFixed(2)} · threshold 0.80`;
   }
 
   function renderCasesList() {
@@ -429,11 +545,17 @@
     const reasonsList = el("case-reasons");
     reasonsList.replaceChildren();
     const reasons = c.reasons && c.reasons.length ? c.reasons : ["No reasons returned by model."];
-    for (const r of reasons) {
-      const li = document.createElement("li");
-      li.textContent = r;
-      reasonsList.appendChild(li);
-    }
+    reasons.forEach((r, idx) => {
+      const card = document.createElement("div");
+      card.className = "reason-card";
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "reason-icon";
+      iconWrap.appendChild(makeReasonIcon(idx));
+      const text = document.createElement("span");
+      text.textContent = r;
+      card.append(iconWrap, text);
+      reasonsList.appendChild(card);
+    });
 
     const tbody = el("case-accounts-body");
     tbody.replaceChildren();
@@ -441,6 +563,7 @@
       const tr = document.createElement("tr");
 
       const tdName = document.createElement("td");
+      tdName.className = "acct-name";
       tdName.textContent = acc.name || `#${acc.id}`;
 
       const tdRole = document.createElement("td");
@@ -456,10 +579,11 @@
       tdStatus.appendChild(sBadge);
 
       const tdHeld = document.createElement("td");
-      tdHeld.className = "num mono";
+      tdHeld.className = "num mono " + (Number(acc.heldAmount) === 0 ? "muted-text" : "");
       tdHeld.textContent = formatINR(acc.heldAmount);
 
       const tdAct = document.createElement("td");
+      tdAct.className = "num";
       if (acc.role !== "VICTIM" && (Number(acc.heldAmount) > 0 || acc.status === "FROZEN")) {
         const relBtn = document.createElement("button");
         relBtn.type = "button";
@@ -475,7 +599,7 @@
   }
 
   function renderFeed() {
-    el("feed-sub").textContent = `${state.transactions.length} transactions loaded`;
+    el("feed-sub").textContent = `${state.transactions.length} transactions loaded · newest first`;
     const tbody = el("feed-body");
     tbody.replaceChildren();
 
@@ -499,16 +623,19 @@
       tdId.textContent = `#${tx.id}`;
 
       const tdTime = document.createElement("td");
-      tdTime.className = "mono";
+      tdTime.className = "mono muted-text";
       tdTime.textContent = formatTime(tx.createdAt);
 
       const tdFrom = document.createElement("td");
+      tdFrom.className = "acct-name";
       tdFrom.textContent = tx.fromName || `#${tx.from}`;
 
       const tdTo = document.createElement("td");
+      tdTo.className = "acct-name";
       tdTo.textContent = tx.type === "WITHDRAWAL" || tx.to == null ? "CASH OUT" : (tx.toName || `#${tx.to}`);
 
       const tdType = document.createElement("td");
+      tdType.className = "type-label";
       tdType.textContent = tx.type;
 
       const tdAmt = document.createElement("td");
@@ -522,7 +649,8 @@
       tdStatus.appendChild(stBadge);
 
       const tdScore = document.createElement("td");
-      tdScore.className = "num mono";
+      const high = tx.riskScore != null && Number(tx.riskScore) >= 0.80;
+      tdScore.className = "num mono " + (high ? "score-high" : tx.riskScore == null ? "muted-text" : "");
       tdScore.textContent = tx.riskScore == null ? "—" : Number(tx.riskScore).toFixed(2);
 
       tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore);
@@ -572,6 +700,12 @@
         } else if (state.selectedCaseId == null || !state.cases.some((c) => c.id === state.selectedCaseId)) {
           state.selectedCaseId = state.cases[0].id;
         }
+        // Automatically focus the first newly flagged case once (user can toggle freely afterwards)
+        if (state.selectedCaseId != null && state.autoSwitchedCaseId !== state.selectedCaseId) {
+          state.autoSwitchedCaseId = state.selectedCaseId;
+          state.viewMode = "case";
+          syncViewToggle();
+        }
       }
 
       if (state.selectedCaseId != null) {
@@ -585,7 +719,7 @@
       renderFeed();
       renderGraph();
       setPollStatus("live", "Live · 2s");
-    } catch (err) {
+    } catch {
       setPollStatus("err", "Backend offline");
     } finally {
       state.polling = false;
@@ -625,7 +759,10 @@
       state.cases = [];
       state.selectedCaseId = null;
       state.selectedCase = null;
+      state.autoSwitchedCaseId = null;
+      state.viewMode = "all";
       state.layoutSig = "";
+      syncViewToggle();
       el("case-report-text").classList.add("hidden");
       el("case-report-text").textContent = "";
       renderCasesList();
@@ -650,6 +787,7 @@
       renderKpis();
       renderGraph();
       showToast(`Released hold on ${name || `#${accountId}`}.`, "ok");
+      setTimeout(pollOnce, 200);
     } catch (err) {
       showToast(err.message || "Release endpoint unavailable.", "error");
     }
@@ -680,24 +818,23 @@
 
     el("btn-view-all").addEventListener("click", () => {
       state.viewMode = "all";
-      el("btn-view-all").classList.add("active");
-      el("btn-view-case").classList.remove("active");
+      syncViewToggle();
       renderGraph();
     });
     el("btn-view-case").addEventListener("click", () => {
       state.viewMode = "case";
-      el("btn-view-case").classList.add("active");
-      el("btn-view-all").classList.remove("active");
+      syncViewToggle();
       renderGraph();
     });
     el("btn-fit").addEventListener("click", () => {
-      if (state.cy) state.cy.fit(undefined, 34);
+      if (state.cy) state.cy.fit(undefined, 40);
     });
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     initGraph();
     wireControls();
+    syncViewToggle();
     pollOnce();
     setInterval(pollOnce, POLL_MS);
   });

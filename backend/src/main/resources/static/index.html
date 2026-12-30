@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MuleTrace — Live Scam Trail Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
   <script src="app.js" defer></script>
@@ -12,19 +15,16 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">M</div>
-      <div>
-        <div class="brand-row">
-          <h1>MuleTrace</h1>
-          <span class="badge badge-sim">SIMULATED DATA</span>
-        </div>
-        <p class="subtitle">Trace scam money across mule accounts and hold only what is tainted</p>
-      </div>
+      <span class="brand-title">MuleTrace</span>
+      <span class="badge badge-sim">SIMULATED DATA</span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <p class="subtitle">Trace scam money across mule accounts and hold only what is tainted</p>
     </div>
 
     <div class="controls">
       <div class="poll-pill" id="poll-status" title="Polls backend every 2 seconds">
         <span class="dot dot-idle" id="poll-dot"></span>
-        <span id="poll-label">Connecting…</span>
+        <span class="mono" id="poll-label">Connecting…</span>
       </div>
       <button class="btn btn-secondary" id="btn-start" type="button">Start Traffic</button>
       <button class="btn btn-danger" id="btn-scam" type="button">Run Scam</button>
@@ -37,24 +37,39 @@
   <main class="shell">
     <section class="kpis" aria-label="Case totals">
       <article class="kpi-card">
-        <span class="kpi-label">Scam Source</span>
-        <strong class="kpi-value" id="kpi-source">₹0</strong>
-        <span class="kpi-sub" id="kpi-source-sub">No active case</span>
+        <span class="kpi-accent accent-blue"></span>
+        <div class="kpi-body">
+          <span class="kpi-label">Scam Source</span>
+          <strong class="kpi-value mono" id="kpi-source">₹0</strong>
+          <span class="kpi-sub" id="kpi-source-sub">No active case</span>
+        </div>
       </article>
+
       <article class="kpi-card kpi-held">
-        <span class="kpi-label">Money Held (Saved)</span>
-        <strong class="kpi-value" id="kpi-held">₹0</strong>
-        <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
+        <span class="kpi-accent accent-green"></span>
+        <div class="kpi-body">
+          <span class="kpi-label">Money Held (Saved)</span>
+          <strong class="kpi-value mono" id="kpi-held">₹0</strong>
+          <span class="kpi-sub" id="kpi-held-sub">Partial holds keep own funds usable</span>
+        </div>
       </article>
+
       <article class="kpi-card kpi-lost">
-        <span class="kpi-label">Withdrawn (Lost)</span>
-        <strong class="kpi-value" id="kpi-withdrawn">₹0</strong>
-        <span class="kpi-sub" id="kpi-check-sub">Check: source = held + withdrawn</span>
+        <span class="kpi-accent accent-rose"></span>
+        <div class="kpi-body">
+          <span class="kpi-label">Withdrawn (Lost)</span>
+          <strong class="kpi-value mono" id="kpi-withdrawn">₹0</strong>
+          <span class="kpi-sub mono" id="kpi-check-sub">Check: source = held + withdrawn</span>
+        </div>
       </article>
+
       <article class="kpi-card">
-        <span class="kpi-label">Flagged Cases</span>
-        <strong class="kpi-value" id="kpi-cases">0</strong>
-        <span class="kpi-sub" id="kpi-risk-sub">Alert threshold: 0.80</span>
+        <span class="kpi-accent accent-amber"></span>
+        <div class="kpi-body">
+          <span class="kpi-label">Flagged Cases</span>
+          <strong class="kpi-value mono" id="kpi-cases">0</strong>
+          <span class="kpi-sub" id="kpi-risk-sub">Threshold: 0.80</span>
+        </div>
       </article>
     </section>
 
@@ -66,26 +81,34 @@
             <p class="panel-sub" id="graph-sub">Waiting for transfers…</p>
           </div>
           <div class="graph-actions">
-            <button class="btn btn-chip active" id="btn-view-all" type="button">All Traffic</button>
-            <button class="btn btn-chip" id="btn-view-case" type="button">Selected Case</button>
-            <button class="btn btn-chip" id="btn-fit" type="button">Fit</button>
+            <div class="segmented" role="group" aria-label="Graph view mode">
+              <button class="seg-btn active" id="btn-view-all" type="button">All Traffic</button>
+              <button class="seg-btn" id="btn-view-case" type="button">Selected Case</button>
+            </div>
+            <button class="btn btn-icon" id="btn-fit" type="button" title="Fit graph to view">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+              </svg>
+              <span>Fit</span>
+            </button>
           </div>
         </div>
 
         <div class="graph-stage">
           <div id="cy" aria-label="Transfer network graph"></div>
           <div class="graph-empty" id="graph-empty">
-            <p>Press <strong>Start Traffic</strong> to calm the graph, or <strong>Run Scam</strong> to watch a mule trail unfold.</p>
+            <p>Press <strong>Start Traffic</strong> to start normal activity, or <strong>Run Scam</strong> to trace a mule trail live.</p>
           </div>
         </div>
 
         <div class="legend">
-          <span class="legend-item"><i class="swatch sw-victim"></i>Victim</span>
-          <span class="legend-item"><i class="swatch sw-suspect"></i>Suspect (Frozen)</span>
-          <span class="legend-item"><i class="swatch sw-mule-held"></i>Mule (Held)</span>
-          <span class="legend-item"><i class="swatch sw-mule-clear"></i>Mule (₹0 Held)</span>
-          <span class="legend-item"><i class="swatch sw-cash"></i>Cash Out</span>
-          <span class="legend-item"><i class="line-swatch ln-blocked"></i>Blocked</span>
+          <span class="legend-item"><i class="ring rg-victim"></i>Victim</span>
+          <span class="legend-item"><i class="ring rg-suspect"></i>Suspect (Frozen)</span>
+          <span class="legend-item"><i class="ring rg-mule-held"></i>Mule (Held)</span>
+          <span class="legend-item"><i class="ring rg-mule-clear"></i>Mule (₹0 Held)</span>
+          <span class="legend-item"><i class="ring-diamond"></i>Cash Out</span>
+          <span class="legend-item"><i class="line-swatch"></i>Blocked</span>
         </div>
       </article>
 
@@ -93,58 +116,60 @@
         <div class="panel-head">
           <div>
             <h2>Case Details</h2>
-            <p class="panel-sub">Click a case to inspect its trail and holds</p>
+            <p class="panel-sub">Select a case to inspect its trail and manage holds</p>
           </div>
         </div>
 
-        <div class="cases-list" id="cases-list">
-          <p class="muted-empty">No flagged cases yet — traffic looks calm.</p>
-        </div>
+        <div class="case-panel-body">
+          <div class="cases-list" id="cases-list">
+            <p class="muted-empty">No flagged cases yet — traffic looks calm.</p>
+          </div>
 
-        <div class="case-detail hidden" id="case-detail">
-          <div class="case-detail-head">
-            <div>
-              <div class="case-title-row">
-                <h3 id="case-title">Case #—</h3>
-                <span class="badge" id="case-status-badge">OPEN</span>
+          <div class="case-detail hidden" id="case-detail">
+            <div class="case-detail-head">
+              <div>
+                <div class="case-title-row">
+                  <h3 id="case-title">Case #—</h3>
+                  <span class="badge badge-open" id="case-status-badge">OPEN</span>
+                </div>
+                <p class="conservation mono" id="case-conservation"></p>
               </div>
-              <p class="conservation" id="case-conservation"></p>
+              <div class="risk-pill mono" id="case-risk-pill">
+                <span>RISK</span>
+                <strong id="case-risk-val">—</strong>
+              </div>
             </div>
-            <div class="risk-pill" id="case-risk-pill">
-              <span class="risk-label">Risk</span>
-              <strong id="case-risk-val">—</strong>
-            </div>
-          </div>
 
-          <div class="subsection">
-            <h4>Why it was flagged</h4>
-            <ul class="reason-list" id="case-reasons"></ul>
-          </div>
-
-          <div class="subsection">
-            <h4>Accounts on the trail</h4>
-            <div class="table-wrap">
-              <table class="mini-table">
-                <thead>
-                  <tr>
-                    <th>Account</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th class="num">Held</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody id="case-accounts-body"></tbody>
-              </table>
+            <div class="subsection">
+              <h4>Why it was flagged</h4>
+              <div class="reason-list" id="case-reasons"></div>
             </div>
-          </div>
 
-          <div class="subsection report-box">
-            <div class="report-head">
-              <h4>Case Report</h4>
-              <button class="btn btn-chip" id="btn-report" type="button">Generate Report</button>
+            <div class="subsection">
+              <h4>Accounts on the trail</h4>
+              <div class="bordered-table">
+                <table class="mini-table">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th class="num">Held</th>
+                      <th class="num">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="case-accounts-body"></tbody>
+                </table>
+              </div>
             </div>
-            <p class="report-text hidden" id="case-report-text"></p>
+
+            <div class="report-footer">
+              <div class="report-head">
+                <span class="section-cap">Case Report</span>
+                <button class="btn btn-secondary btn-sm" id="btn-report" type="button">Generate Report</button>
+              </div>
+              <p class="report-text hidden" id="case-report-text"></p>
+            </div>
           </div>
         </div>
       </aside>
@@ -154,7 +179,7 @@
       <div class="panel-head">
         <div>
           <h2>Live Transfers</h2>
-          <p class="panel-sub" id="feed-sub">0 transactions loaded</p>
+          <p class="panel-sub" id="feed-sub">0 transactions loaded · newest first</p>
         </div>
       </div>
       <div class="table-wrap feed-wrap">
@@ -168,7 +193,7 @@
               <th>Type</th>
               <th class="num">Amount</th>
               <th>Status</th>
-              <th class="num">Score</th>
+              <th class="num">Risk Score</th>
             </tr>
           </thead>
           <tbody id="feed-body">
