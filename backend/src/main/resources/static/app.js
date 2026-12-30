@@ -1,27 +1,58 @@
-/* MuleTrace dashboard: live Cytoscape graph, polled every 2s. Styling follows DESIGN.md. */
+/* MuleTrace Dashboard — Warm White & Beige Editorial Ledger (DESIGN.md)
+ * Wired to Atharva's latest backend: JWT cookie auth, GET/PUT /api/mode (AUTO_HOLD | SHADOW),
+ * GET /api/status, POST /api/cases/{id}/release, /dismiss, /report,
+ * GET/POST/DELETE /api/allowlist, GET /api/counters, GET /api/audit,
+ * multi-scam simulator, cross-tab reset sync, live streaming & cursor-reactive effects.
+ */
 (() => {
   const POLL_MS = 2000;
   const MAX_FEED_ROWS = 60;
   const CASH_NODE_ID = "CASH_OUT";
 
+  const MODE_META = {
+    SHADOW: {
+      prefix: "01 SHADOW",
+      pill: "OBSERVING · ₹0 HELD",
+      hint: "Shadow mode: only logs what would be held (₹0 frozen or held)",
+    },
+    AUTO_HOLD: {
+      prefix: "02 AUTO HOLD",
+      pill: "GUARD ACTIVE",
+      hint: "Freezes suspect & places partial holds on flagged trails (Reset restores Auto Hold)",
+    },
+  };
+
   const state = {
     afterId: 0,
+    resetAt: null,
     transactions: [],
     txById: new Set(),
+    modelScores: {},
     cases: [],
+    newestCaseId: 0,
     selectedCaseId: null,
     selectedCase: null,
     viewMode: "all", // "all" | "case"
     autoSwitchedCaseId: null,
+    accountFilter: "all",
+    consoleTab: "transfers",
+    rolloutMode: "AUTO_HOLD",
+    allowlist: [],
+    counters: { redis: "—", accounts: [] },
+    auditLogs: [],
     polling: false,
     cy: null,
     toastTimer: null,
-    layoutSig: "",
-    pendingRelease: null,
-    accountFilter: "all", // "all" | "frozen" | "mule" | "held" | "victim"
+    modePopupTimer: null,
+    streamActiveUntil: 0,
+    streamTimer: null,
+    busyCount: 0,
     initialLoadDone: false,
-    freshTxIds: new Map(), // txId -> expiresAt ms (900ms warm flash)
+    hasLoadedOnce: false,
+    freshTxIds: new Map(),
     prevKpis: { held: null, source: null, lost: null, cases: null },
+    layoutSig: "",
+    pendingModal: null, // { kind: 'release' | 'dismiss', caseId, accountId?, name? }
     edgeFlowRaf: null,
     edgeFlowOffset: 0,
     lastEdgeFlowTick: 0,
@@ -29,7 +60,6 @@
 
   const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasFinePointer = () => window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
   const el = (id) => document.getElementById(id);
 
   function formatINR(value) {
@@ -65,6 +95,96 @@
     el("btn-view-case").classList.toggle("active", state.viewMode === "case");
   }
 
+  function showModePopup(mode, meta) {
+    const popup = el("mode-popup");
+    const title = el("mode-popup-title");
+    const sub = el("mode-popup-sub");
+    if (!popup || !title || !sub) return;
+    popup.dataset.rollout = mode;
+    title.textContent = `${meta.prefix} · ${meta.pill}`;
+    sub.textContent = meta.hint;
+    popup.classList.remove("hidden", "is-leaving", "is-entering");
+    void popup.offsetWidth;
+    popup.classList.add("is-entering");
+    clearTimeout(state.modePopupTimer);
+    state.modePopupTimer = setTimeout(() => {
+      popup.classList.remove("is-entering");
+      popup.classList.add("is-leaving");
+      setTimeout(() => popup.classList.add("hidden"), 250);
+    }, 2800);
+  }
+
+  function syncRolloutUI(animateSwitch = false) {
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === state.rolloutMode);
+    });
+    const meta = MODE_META[state.rolloutMode] || MODE_META.AUTO_HOLD;
+    el("mode-hint").textContent = meta.hint;
+    const pillText = el("mode-state-text");
+    if (pillText) pillText.textContent = meta.pill;
+    const opsBar = el("ops-bar");
+    if (opsBar) opsBar.dataset.rollout = state.rolloutMode;
+    document.body.dataset.rollout = state.rolloutMode;
+
+    if (animateSwitch) {
+      const pill = el("mode-state-pill");
+      if (pill && !prefersReducedMotion()) {
+        pill.classList.remove("is-popping");
+        void pill.offsetWidth;
+        pill.classList.add("is-popping");
+      }
+      showModePopup(state.rolloutMode, meta);
+    }
+  }
+
+  function setConsoleLoading(active) {
+    state.busyCount = Math.max(0, state.busyCount + (active ? 1 : -1));
+    const loader = el("console-loader");
+    if (loader) loader.classList.toggle("is-active", state.busyCount > 0);
+  }
+
+  function markStreamActive(durationMs = 3600, label = "IN-FLIGHT") {
+    state.streamActiveUntil = Math.max(state.streamActiveUntil, Date.now() + durationMs);
+    const bar = el("feed-stream-bar");
+    const pill = el("feed-live-pill");
+    const text = el("feed-live-text");
+    if (bar) bar.classList.add("is-streaming");
+    if (pill) pill.classList.remove("hidden");
+    if (text) text.textContent = label;
+    clearTimeout(state.streamTimer);
+    const wait = Math.max(200, state.streamActiveUntil - Date.now());
+    state.streamTimer = setTimeout(() => {
+      if (Date.now() >= state.streamActiveUntil) {
+        if (bar) bar.classList.remove("is-streaming");
+        if (pill) pill.classList.add("hidden");
+      }
+    }, wait);
+  }
+
+  function setBtnLoading(id, busy) {
+    const b = el(id);
+    if (!b) return;
+    b.classList.toggle("is-loading", busy);
+    b.disabled = busy;
+  }
+
+  function renderSkeletonRows(tbody, colWidths, rowCount = 4) {
+    tbody.replaceChildren();
+    for (let r = 0; r < rowCount; r++) {
+      const tr = document.createElement("tr");
+      tr.className = "skel-row";
+      colWidths.forEach((w) => {
+        const td = document.createElement("td");
+        const bar = document.createElement("span");
+        bar.className = "skel-block";
+        bar.style.width = `${w}px`;
+        td.appendChild(bar);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+  }
+
   function makeReasonIcon(index) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
@@ -92,8 +212,16 @@
   }
 
   async function apiFetch(path, options = {}) {
-    const headers = options.body ? { "Content-Type": "application/json", ...(options.headers || {}) } : options.headers;
+    const headers = options.body
+      ? { "Content-Type": "application/json", ...(options.headers || {}) }
+      : options.headers;
     const res = await fetch(path, { ...options, headers });
+    if (res.status === 401) {
+      location.href = "/login";
+      const err = new Error("Unauthorized");
+      err.status = 401;
+      throw err;
+    }
     const text = await res.text();
     let data = null;
     if (text) {
@@ -120,7 +248,7 @@
           selector: "node",
           style: {
             "label": "data(label)",
-            "color": "#14143A",
+            "color": "#1C1917",
             "font-family": "Manrope, sans-serif",
             "font-size": 10.5,
             "font-weight": 700,
@@ -131,18 +259,18 @@
             "text-halign": "center",
             "background-color": "#FFFFFF",
             "border-width": 2,
-            "border-color": "#7C80B0",
+            "border-color": "#8A7F72",
             "width": 60,
             "height": 60,
           },
         },
-        { selector: 'node[role="VICTIM"]', style: { "background-color": "#DBEAFE", "border-color": "#2563EB", "border-width": 2.5, "width": 68, "height": 68 } },
-        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#D1FAE5", "border-color": "#059669", "border-width": 2.5, "color": "#065F46", "width": 78, "height": 78 } },
-        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#FFE4EA", "border-color": "#E11D48", "border-width": 3, "color": "#9F1239", "width": 84, "height": 84 } },
-        { selector: 'node[role="MULE_HELD"]', style: { "background-color": "#FFEDD5", "border-color": "#F97316", "border-width": 2.5, "color": "#7C2D12", "width": 80, "height": 80 } },
-        { selector: 'node[role="MULE_CLEAR"]', style: { "background-color": "#ECEEFF", "border-color": "#7C80B0", "border-style": "dashed", "border-width": 2, "color": "#3F4277", "width": 68, "height": 68 } },
-        { selector: 'node[role="BLOCKED_TARGET"]', style: { "background-color": "#FFFFFF", "border-color": "#9BA0D0", "border-width": 2, "color": "#3F4277", "width": 62, "height": 62 } },
-        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#F3E8FF", "border-color": "#9333EA", "border-width": 2.5, "color": "#6B21A8", "font-size": 9.5, "width": 88, "height": 60 } },
+        { selector: 'node[role="VICTIM"]', style: { "background-color": "#FFFFFF", "border-color": "#575049", "border-width": 2.5, "width": 68, "height": 68 } },
+        { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#ECFDF3", "border-color": "#067647", "border-width": 2.5, "color": "#054F31", "width": 78, "height": 78 } },
+        { selector: 'node[role="SUSPECT"]', style: { "background-color": "#FEF2F2", "border-color": "#B42318", "border-width": 3, "color": "#7A1912", "width": 84, "height": 84 } },
+        { selector: 'node[role="MULE_HELD"]', style: { "background-color": "#FFFBEB", "border-color": "#B45309", "border-width": 2.5, "color": "#78350F", "width": 80, "height": 80 } },
+        { selector: 'node[role="MULE_CLEAR"]', style: { "background-color": "#F2ECE1", "border-color": "#8A7F72", "border-style": "dashed", "border-width": 2, "color": "#575049", "width": 68, "height": 68 } },
+        { selector: 'node[role="BLOCKED_TARGET"]', style: { "background-color": "#FFFFFF", "border-color": "#A3988A", "border-width": 2, "color": "#575049", "width": 62, "height": 62 } },
+        { selector: 'node[role="CASH_OUT"]', style: { "shape": "diamond", "background-color": "#FFFFFF", "border-color": "#3E2723", "border-width": 2.5, "color": "#3E2723", "font-size": 9.5, "width": 88, "height": 60 } },
         {
           selector: "edge",
           style: {
@@ -150,13 +278,13 @@
             "target-arrow-shape": "triangle",
             "arrow-scale": 0.95,
             "width": 1.8,
-            "line-color": "#7C80B0",
-            "target-arrow-color": "#7C80B0",
+            "line-color": "#8A7F72",
+            "target-arrow-color": "#8A7F72",
             "label": "data(label)",
             "font-family": "JetBrains Mono, monospace",
             "font-size": 10,
             "font-weight": 600,
-            "color": "#14143A",
+            "color": "#1C1917",
             "text-rotation": "none",
             "text-background-shape": "roundrectangle",
             "text-background-color": "#FFFFFF",
@@ -164,13 +292,13 @@
             "text-background-padding": 4,
             "text-border-width": 1,
             "text-border-opacity": 0.9,
-            "text-border-color": "#D5D9F5",
+            "text-border-color": "#DED4C3",
           },
         },
-        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.4, "line-color": "#2563EB", "target-arrow-color": "#2563EB", "color": "#1D4ED8", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#2563EB" } },
-        { selector: 'edge[kind="CASE"]', style: { "width": 2.4, "line-color": "#F97316", "target-arrow-color": "#F97316", "color": "#C2410C", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#F97316" } },
-        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2.2, "line-color": "#9333EA", "target-arrow-color": "#9333EA", "color": "#7E22CE", "line-style": "dashed", "line-dash-pattern": [5, 5], "text-border-color": "#9333EA" } },
-        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2.2, "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": "#E11D48", "target-arrow-color": "#E11D48", "color": "#E11D48", "text-border-color": "#FDA4AF" } },
+        { selector: 'edge[kind="SOURCE"]', style: { "width": 2.4, "line-color": "#575049", "target-arrow-color": "#575049", "color": "#1C1917", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#A3988A" } },
+        { selector: 'edge[kind="CASE"]', style: { "width": 2.4, "line-color": "#B45309", "target-arrow-color": "#B45309", "color": "#92400E", "line-style": "dashed", "line-dash-pattern": [8, 6], "text-border-color": "#D97706" } },
+        { selector: 'edge[kind="WITHDRAWAL"]', style: { "width": 2.2, "line-color": "#3E2723", "target-arrow-color": "#3E2723", "color": "#3E2723", "line-style": "dashed", "line-dash-pattern": [5, 5], "text-border-color": "#575049" } },
+        { selector: 'edge[kind="BLOCKED"]', style: { "width": 2.2, "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": "#B42318", "target-arrow-color": "#B42318", "color": "#B42318", "text-border-color": "#F0A29A" } },
       ],
     });
     startEdgeFlowLoop();
@@ -193,19 +321,14 @@
   function buildNodeRole(accInfo, isBlockedTarget = false) {
     if (accInfo) {
       if (accInfo.role === "VICTIM") return "VICTIM";
-      if (accInfo.role === "SUSPECT") {
-        return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
-      }
-      if (accInfo.role === "MULE") {
-        return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
-      }
+      if (accInfo.role === "SUSPECT") return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
+      if (accInfo.role === "MULE") return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
     }
     return isBlockedTarget ? "BLOCKED_TARGET" : "NORMAL";
   }
 
   function renderGraph() {
     if (!state.cy) return;
-
     const caseDetail = state.selectedCase;
     const caseAccMap = new Map();
     const caseTxIds = new Set();
@@ -218,9 +341,7 @@
         if (acc.role === "SUSPECT") suspectIds.add(key);
         if (acc.role === "VICTIM") victimIds.add(key);
       }
-      for (const tr of caseDetail.transfers || []) {
-        caseTxIds.add(tr.id);
-      }
+      for (const tr of caseDetail.transfers || []) caseTxIds.add(tr.id);
     }
 
     const useCaseOnly = state.viewMode === "case" && caseDetail;
@@ -240,16 +361,11 @@
       const displayName = (info && info.name) || rawName || `#${key}`;
       const role = buildNodeRole(info, isBlockedTarget);
       let label = displayName;
-      if (info && info.role === "VICTIM") {
-        label += "\nACTIVE";
-      } else if (info && info.role === "SUSPECT") {
-        label += info.status === "FROZEN"
-          ? `\nFROZEN\n${formatINR(info.heldAmount)}`
-          : "\nACTIVE\nReleased";
+      if (info && info.role === "VICTIM") label += "\nACTIVE";
+      else if (info && info.role === "SUSPECT") {
+        label += info.status === "FROZEN" ? `\nFROZEN\n${formatINR(info.heldAmount)}` : "\nACTIVE\nReleased";
       } else if (info && info.role === "MULE") {
-        label += Number(info.heldAmount) > 0
-          ? `\nHeld ${formatINR(info.heldAmount)}`
-          : "\n₹0 held";
+        label += Number(info.heldAmount) > 0 ? `\nHeld ${formatINR(info.heldAmount)}` : "\n₹0 held";
       }
       nodesMap.set(key, { data: { id: key, label, role } });
     };
@@ -263,34 +379,22 @@
     };
 
     if (useCaseOnly) {
-      for (const acc of caseDetail.accounts || []) {
-        addNode(acc.id, acc.name);
-      }
+      for (const acc of caseDetail.accounts || []) addNode(acc.id, acc.name);
       for (const tr of caseDetail.transfers || []) {
         const fromId = String(tr.from);
         const toId = tr.type === "WITHDRAWAL" || tr.to == null ? CASH_NODE_ID : String(tr.to);
         addNode(fromId);
         addNode(toId);
-        const kind = edgeKind(tr, true);
         const lbl = tr.status === "BLOCKED" ? `BLOCKED ${formatINR(tr.amount)}` : formatINR(tr.amount);
-        edgesList.push({ data: { id: `tx-${tr.id}`, source: fromId, target: toId, label: lbl, kind } });
+        edgesList.push({ data: { id: `tx-${tr.id}`, source: fromId, target: toId, label: lbl, kind: edgeKind(tr, true) } });
         if (tr.status === "BLOCKED") blockedCount++; else completedCount++;
       }
-      // Show blocked attempts by the suspect right alongside the case trail
       for (const tx of state.transactions) {
         if (tx.status === "BLOCKED" && suspectIds.has(String(tx.from)) && !caseTxIds.has(tx.id)) {
           const fromId = String(tx.from);
           const toId = tx.to == null ? CASH_NODE_ID : String(tx.to);
           addNode(toId, tx.toName, true);
-          edgesList.push({
-            data: {
-              id: `tx-${tx.id}`,
-              source: fromId,
-              target: toId,
-              label: `BLOCKED ${formatINR(tx.amount)}`,
-              kind: "BLOCKED",
-            },
-          });
+          edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: `BLOCKED ${formatINR(tx.amount)}`, kind: "BLOCKED" } });
           blockedCount++;
         }
       }
@@ -300,14 +404,13 @@
         const toId = tx.type === "WITHDRAWAL" || tx.to == null ? CASH_NODE_ID : String(tx.to);
         addNode(fromId, tx.fromName);
         addNode(toId, tx.toName, tx.status === "BLOCKED");
-        const kind = edgeKind(tx, caseTxIds.has(tx.id));
         const lbl = tx.status === "BLOCKED" ? `BLOCKED ${formatINR(tx.amount)}` : formatINR(tx.amount);
-        edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: lbl, kind } });
+        edgesList.push({ data: { id: `tx-${tx.id}`, source: fromId, target: toId, label: lbl, kind: edgeKind(tx, caseTxIds.has(tx.id)) } });
         if (tx.status === "BLOCKED") blockedCount++; else completedCount++;
       }
     }
 
-    // payments between the same two accounts would be drawn on top of each other, so join them
+    // Join multiple payments between the same two accounts so labels don't overlap (from Atharva)
     const amounts = new Map([...((caseDetail && caseDetail.transfers) || []), ...state.transactions]
       .map((t) => [`tx-${t.id}`, Number(t.amount)]));
     const joined = new Map();
@@ -332,13 +435,9 @@
         ? "Waiting for transfers…"
         : `${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`;
 
-    // Deterministic hierarchical layout for Selected Case (Victim -> Suspect -> Mules -> Cash Out, Blocked right)
     if (useCaseOnly) {
       const positions = new Map();
-      const victims = [];
-      const suspects = [];
-      const mules = [];
-      const blockedTargets = [];
+      const victims = [], suspects = [], mules = [], blockedTargets = [];
       for (const node of nodesMap.values()) {
         const r = node.data.role;
         if (r === "VICTIM") victims.push(node.data.id);
@@ -360,28 +459,22 @@
         positions.set(CASH_NODE_ID, { x: anchor ? anchor.x : 0, y: 405 });
       }
       for (const node of nodesMap.values()) {
-        if (!positions.has(node.data.id)) positions.set(node.data.id, { x: 0, y: 0 });
-        node.position = positions.get(node.data.id);
+        node.position = positions.get(node.data.id) || { x: 0, y: 0 };
       }
     }
 
     const elements = [...nodesMap.values(), ...edgesList];
     const sig = [...nodesMap.keys()].sort().join(",") + "|" + edgesList.map((e) => e.data.id).sort().join(",") + "|" + state.viewMode + "|" + (caseDetail ? caseDetail.id : "none");
-
     const needsLayout = elements.length > 0 && sig !== state.layoutSig;
     const savedPos = new Map();
-    if (!needsLayout && !useCaseOnly) {
-      state.cy.nodes().forEach((n) => savedPos.set(n.id(), { ...n.position() }));
-    }
+    if (!needsLayout && !useCaseOnly) state.cy.nodes().forEach((n) => savedPos.set(n.id(), { ...n.position() }));
 
     state.cy.batch(() => {
       state.cy.elements().remove();
       if (elements.length > 0) {
         if (!needsLayout && !useCaseOnly) {
           for (const elObj of elements) {
-            if (elObj.data && savedPos.has(elObj.data.id)) {
-              elObj.position = savedPos.get(elObj.data.id);
-            }
+            if (elObj.data && savedPos.has(elObj.data.id)) elObj.position = savedPos.get(elObj.data.id);
           }
         }
         state.cy.add(elements);
@@ -391,16 +484,9 @@
     if (needsLayout) {
       state.layoutSig = sig;
       state.cy.resize();
-      if (useCaseOnly) {
-        state.cy.fit(undefined, 44);
-      } else {
-        state.cy.layout({
-          name: "cose",
-          padding: 40,
-          nodeRepulsion: () => 9500,
-          idealEdgeLength: () => 125,
-          animate: false,
-        }).run();
+      if (useCaseOnly) state.cy.fit(undefined, 44);
+      else {
+        state.cy.layout({ name: "cose", padding: 40, nodeRepulsion: () => 9500, idealEdgeLength: () => 125, animate: false }).run();
         state.cy.fit(undefined, 38);
       }
     }
@@ -412,7 +498,7 @@
     state.prevKpis[key] = nextVal;
     if (prev !== null && prev !== nextVal && !prefersReducedMotion()) {
       node.classList.remove("kpi-tick");
-      void node.offsetWidth; // restart crisp 240ms numeric tick
+      void node.offsetWidth;
       node.classList.add("kpi-tick");
     }
   }
@@ -420,8 +506,7 @@
   function setMeter(id, pct) {
     const node = el(id);
     if (!node) return;
-    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-    node.style.width = `${clamped.toFixed(1)}%`;
+    node.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1)}%`;
   }
 
   function makeAcctChip(label, cls = "") {
@@ -525,7 +610,6 @@
       list.appendChild(p);
       return;
     }
-
     for (const c of state.cases) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -537,7 +621,6 @@
         renderKpis();
         renderGraph();
       });
-
       const left = document.createElement("div");
       const title = document.createElement("div");
       title.className = "case-item-title";
@@ -546,11 +629,9 @@
       meta.className = "case-item-meta";
       meta.textContent = `${c.status} · Score ${Number(c.riskScore).toFixed(2)} · Lost ${formatINR(c.withdrawnAmount)}`;
       left.append(title, meta);
-
       const amt = document.createElement("div");
       amt.className = "case-item-amt";
       amt.textContent = `${formatINR(c.heldAmount)} held`;
-
       btn.append(left, amt);
       list.appendChild(btn);
     }
@@ -569,16 +650,15 @@
     const badge = el("case-status-badge");
     badge.textContent = c.status;
     badge.className = "badge " + (c.status === "CLOSED" ? "badge-closed" : "badge-open");
+    el("btn-dismiss").classList.toggle("hidden", c.status !== "OPEN");
 
     const consEl = el("case-conservation");
     const releasedAmt = Number(c.sourceAmount) - (Number(c.heldAmount) + Number(c.withdrawnAmount));
     if (releasedAmt > 0.01) {
-      consEl.textContent =
-        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
+      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
       consEl.className = "conservation mono released";
     } else {
-      consEl.textContent =
-        `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+      consEl.textContent = `source ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
       consEl.className = "conservation mono";
     }
     el("case-risk-val").textContent = Number(c.riskScore).toFixed(2);
@@ -599,21 +679,14 @@
     });
 
     const allAccounts = c.accounts || [];
-    const counts = {
-      all: allAccounts.length,
-      frozen: allAccounts.filter((a) => a.status === "FROZEN").length,
-      mule: allAccounts.filter((a) => a.role === "MULE").length,
-      held: allAccounts.filter((a) => Number(a.heldAmount) > 0).length,
-      victim: allAccounts.filter((a) => a.role === "VICTIM").length,
-    };
-    el("cnt-all").textContent = String(counts.all);
-    el("cnt-frozen").textContent = String(counts.frozen);
-    el("cnt-mule").textContent = String(counts.mule);
-    el("cnt-held").textContent = String(counts.held);
-    el("cnt-victim").textContent = String(counts.victim);
+    el("cnt-all").textContent = String(allAccounts.length);
+    el("cnt-frozen").textContent = String(allAccounts.filter((a) => a.status === "FROZEN").length);
+    el("cnt-mule").textContent = String(allAccounts.filter((a) => a.role === "MULE").length);
+    el("cnt-held").textContent = String(allAccounts.filter((a) => Number(a.heldAmount) > 0).length);
+    el("cnt-victim").textContent = String(allAccounts.filter((a) => a.role === "VICTIM").length);
 
     const activeFilter = state.accountFilter;
-    document.querySelectorAll(".filter-tab").forEach((tab) => {
+    document.querySelectorAll("#account-filters .filter-tab").forEach((tab) => {
       const isActive = tab.dataset.filter === activeFilter;
       tab.classList.toggle("active", isActive);
       tab.setAttribute("aria-selected", String(isActive));
@@ -630,18 +703,11 @@
     const tbody = el("case-accounts-body");
     tbody.replaceChildren();
     if (filtered.length === 0) {
-      const emptyLabels = {
-        frozen: "No frozen accounts in this case.",
-        mule: "No mule accounts in this case.",
-        held: "No accounts currently have held funds.",
-        victim: "No victim accounts in this case.",
-        all: "No accounts on this trail.",
-      };
       const tr = document.createElement("tr");
       const td = document.createElement("td");
       td.colSpan = 5;
       td.className = "muted-empty";
-      td.textContent = emptyLabels[activeFilter] || emptyLabels.all;
+      td.textContent = `No accounts match '${activeFilter}'.`;
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -700,15 +766,39 @@
     }
   }
 
-  function renderFeed() {
-    el("feed-sub").textContent = `${state.transactions.length} transactions loaded · newest first`;
-    const tbody = el("feed-body");
-    tbody.replaceChildren();
+  function renderConsoleTabs() {
+    el("cnt-tx").textContent = String(state.transactions.length);
+    el("cnt-allowlist").textContent = String(state.allowlist.length);
+    el("cnt-counters").textContent = String((state.counters.accounts || []).filter((a) => a.transfersOut > 0 || a.transfersIn > 0).length);
+    el("cnt-audit").textContent = String(state.auditLogs.length);
 
+    document.querySelectorAll(".console-tabs .filter-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === state.consoleTab);
+    });
+    ["transfers", "allowlist", "counters", "audit"].forEach((name) => {
+      el("tab-" + name).classList.toggle("hidden", state.consoleTab !== name);
+    });
+
+    const subs = {
+      transfers: `${state.transactions.length} transactions loaded · newest first`,
+      allowlist: `${state.allowlist.length} verified account(s) skipped when paying many people`,
+      counters: `Redis: ${state.counters.redis || "—"} · rolling 24h transfer counts`,
+      audit: `${state.auditLogs.length} recent activity event(s)`,
+    };
+    el("console-sub").textContent = subs[state.consoleTab] || "";
+  }
+
+  function renderFeed() {
+    const tbody = el("feed-body");
+    if (!state.hasLoadedOnce && state.transactions.length === 0) {
+      renderSkeletonRows(tbody, [34, 62, 82, 92, 66, 76, 76, 70, 50], 5);
+      return;
+    }
+    tbody.replaceChildren();
     if (state.transactions.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 8;
+      td.colSpan = 9;
       td.className = "muted-empty";
       td.textContent = "No transactions yet.";
       tr.appendChild(td);
@@ -723,11 +813,13 @@
     const maxAmt = Math.max(1, ...recentRows.map((t) => Number(t.amount || 0)));
     for (const tx of recentRows) {
       const tr = document.createElement("tr");
-      if (state.freshTxIds.has(tx.id)) tr.className = "tx-fresh";
       const score = tx.riskScore == null ? null : Number(tx.riskScore);
       const high = score != null && score >= 0.80;
       const mid = score != null && score >= 0.40 && score < 0.80;
       const isCashOut = tx.type === "WITHDRAWAL" || tx.to == null;
+      if (state.freshTxIds.has(tx.id)) {
+        tr.className = (high || tx.status === "BLOCKED") ? "tx-fresh-alert" : "tx-fresh";
+      }
 
       const tdId = document.createElement("td");
       tdId.className = "mono muted-text";
@@ -782,13 +874,164 @@
         tdScore.appendChild(sWrap);
       }
 
+      const rawMl = (state.modelScores || {})[tx.id];
       const tdModel = document.createElement("td");
-      const modelScore = (state.modelScores || {})[tx.id];
-      tdModel.className = "num mono muted-text";
-      tdModel.textContent = modelScore == null ? "—" : Number(modelScore).toFixed(2);
+      tdModel.className = "num mono " + (rawMl == null ? "muted-text" : "");
+      if (rawMl == null) {
+        tdModel.textContent = "—";
+      } else {
+        const mlNum = Number(rawMl);
+        const mWrap = document.createElement("span");
+        mWrap.className = "bar-cell";
+        mWrap.append(
+          makeMiniBar(mlNum * 100, mlNum >= 0.80 ? "fill-amber" : "fill-low"),
+          document.createTextNode(mlNum.toFixed(2))
+        );
+        tdModel.appendChild(mWrap);
+      }
+
       tr.append(tdId, tdTime, tdFrom, tdTo, tdType, tdAmt, tdStatus, tdScore, tdModel);
       tbody.appendChild(tr);
     }
+  }
+
+  function renderAllowlist() {
+    const tbody = el("allowlist-body");
+    tbody.replaceChildren();
+    if (state.allowlist.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 6;
+      td.className = "muted-empty";
+      td.textContent = "No verified employers or merchants yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const a of state.allowlist) {
+      const tr = document.createElement("tr");
+      [
+        ["mono", `#${a.accountId}`],
+        ["acct-name", a.name || `#${a.accountId}`],
+        ["", a.reason],
+        ["muted-text", a.addedBy],
+        ["mono muted-text", formatTime(a.addedAt)],
+      ].forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+      const tdAct = document.createElement("td");
+      tdAct.className = "num";
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "btn btn-release btn-reject";
+      rm.textContent = "Remove";
+      rm.addEventListener("click", () => removeAllowlist(a.accountId));
+      tdAct.appendChild(rm);
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderCounters() {
+    const tbody = el("counters-body");
+    tbody.replaceChildren();
+    const list = state.counters.accounts || [];
+    if (list.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "muted-empty";
+      td.textContent = state.counters.redis === "UP" ? "No 24h transfer activity recorded in Redis yet." : "Redis is unavailable right now.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    const maxOut = Math.max(1, ...list.map((a) => Number(a.transfersOut || 0)));
+    for (const a of list) {
+      const tr = document.createElement("tr");
+      const tdName = document.createElement("td");
+      tdName.appendChild(makeAcctChip(a.name || `#${a.accountId}`, a.receivers >= 4 ? "chip-mule" : ""));
+
+      const tdOut = document.createElement("td");
+      tdOut.className = "num mono";
+      const outWrap = document.createElement("span");
+      outWrap.className = "bar-cell";
+      outWrap.append(makeMiniBar((Number(a.transfersOut || 0) / maxOut) * 100, a.receivers >= 4 ? "fill-high" : ""), document.createTextNode(String(a.transfersOut)));
+      tdOut.appendChild(outWrap);
+
+      const tdRec = document.createElement("td");
+      tdRec.className = "num mono " + (a.receivers >= 4 ? "score-high" : "");
+      tdRec.textContent = String(a.receivers);
+
+      const tdIn = document.createElement("td");
+      tdIn.className = "num mono";
+      tdIn.textContent = String(a.transfersIn);
+
+      const tdPay = document.createElement("td");
+      tdPay.className = "num mono muted-text";
+      tdPay.textContent = String(a.payers);
+
+      tr.append(tdName, tdOut, tdRec, tdIn, tdPay);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderAudit() {
+    const tbody = el("audit-body");
+    tbody.replaceChildren();
+    if (state.auditLogs.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "muted-empty";
+      td.textContent = "No activity logged yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const e of state.auditLogs) {
+      const tr = document.createElement("tr");
+      [
+        ["mono muted-text", `#${e.id}`],
+        ["mono muted-text", formatTime(e.at)],
+        ["acct-name", e.actor],
+        ["type-label", e.action],
+        ["", e.detail],
+      ].forEach(([cls, txt]) => {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+  }
+
+  function showServices(status) {
+    state.modelScores = (status.model && status.model.scores) || {};
+    const db = status.database || { accounts: 0, transactions: 0, cases: 0 };
+    el("svc-db").textContent = `Connected · ${db.accounts} accounts · ${db.transactions} tx · ${db.cases} cases`;
+    el("svc-db-dot").className = "dot dot-live";
+
+    const redisState = (status.redis && status.redis.redis) || "DOWN";
+    const rAccounts = (status.redis && status.redis.accounts) || [];
+    state.counters = status.redis || { redis: redisState, accounts: [] };
+    const busiest = [...rAccounts].sort((a, b) => b.transfersOut - a.transfersOut).slice(0, 2)
+      .filter((a) => a.transfersOut > 0)
+      .map((a) => `${a.name}: ${a.transfersOut}→${a.receivers}`);
+    const rUp = redisState === "UP";
+    el("svc-redis").textContent = rUp ? `UP · ${busiest.length ? busiest.join(" · ") : "no transfers yet"}` : "Down (SQL still decides)";
+    el("svc-redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
+    el("redis-dot").className = "dot " + (rUp ? "dot-live" : "dot-err");
+    el("redis-label").textContent = `Redis: ${redisState}`;
+
+    const mUp = Boolean(status.model && status.model.up);
+    const scoredCount = Object.keys(state.modelScores).length;
+    el("svc-model").textContent = mUp ? `UP · ${scoredCount} tx scored (rule decides)` : "Offline · rule still decides";
+    el("svc-model-dot").className = "dot " + (mUp ? "dot-live" : "dot-idle");
   }
 
   async function refreshSelectedCase() {
@@ -800,111 +1043,11 @@
     try {
       state.selectedCase = await apiFetch(`/api/cases/${state.selectedCaseId}`);
       renderCaseDetail();
-    } catch {
-      state.selectedCase = null;
-      renderCaseDetail();
-    }
-  }
-
-  function showServices(status) {
-    state.modelScores = status.model.scores;
-    const db = status.database;
-    el("svc-db").textContent = `Connected · ${db.accounts} accounts · ${db.transactions} transactions · ${db.cases} cases`;
-    const busiest = [...status.redis.accounts].sort((a, b) => b.transfersOut - a.transfersOut).slice(0, 3)
-      .filter((a) => a.transfersOut > 0)
-      .map((a) => `${a.name}: ${a.transfersOut} out to ${a.receivers}`);
-    el("svc-redis").textContent = status.redis.redis !== "UP" ? "Down"
-      : `Connected · ${busiest.length ? busiest.join(" · ") : "no transfers yet"}`;
-    el("svc-model").textContent = status.model.up
-      ? `Connected · ${Object.keys(status.model.scores).length} transfers scored (the rule decides)`
-      : "Not running · the rule still decides";
-  }
-
-  async function pollOnce() {
-    if (state.polling) return;
-    state.polling = true;
-    try {
-      const [newTxs, cases, status] = await Promise.all([
-        apiFetch(`/api/transactions?afterId=${state.afterId}`),
-        apiFetch("/api/cases"),
-        apiFetch("/api/status"),
-      ]);
-      // the data was replaced elsewhere: forget what is on screen and load it again
-      if (state.resetAt && state.resetAt !== status.resetAt) {
-        state.resetAt = status.resetAt;
-        clearView();
-        return;
-      }
-      state.resetAt = status.resetAt;
-      showServices(status);
-
-      if (Array.isArray(newTxs) && newTxs.length > 0) {
-        const exp = Date.now() + 950;
-        for (const tx of newTxs) {
-          if (!state.txById.has(tx.id)) {
-            state.txById.add(tx.id);
-            state.transactions.push(tx);
-            if (state.initialLoadDone) state.freshTxIds.set(tx.id, exp);
-          }
-          if (tx.id > state.afterId) state.afterId = tx.id;
-        }
-      }
-      state.initialLoadDone = true;
-      if (Array.isArray(cases)) {
-        state.cases = cases;
-        // jump to a case the moment it appears; the user can still pick another
-        const newest = cases.reduce((max, c) => Math.max(max, c.id), 0);
-        if (newest > (state.newestCaseId || 0)) state.selectedCaseId = newest;
-        state.newestCaseId = newest;
-        if (state.cases.length === 0) {
-          state.selectedCaseId = null;
-          state.selectedCase = null;
-        } else if (state.selectedCaseId == null || !state.cases.some((c) => c.id === state.selectedCaseId)) {
-          state.selectedCaseId = state.cases[0].id;
-        }
-        // Automatically focus the first newly flagged case once (user can toggle freely afterwards)
-        if (state.selectedCaseId != null && state.autoSwitchedCaseId !== state.selectedCaseId) {
-          state.autoSwitchedCaseId = state.selectedCaseId;
-          state.viewMode = "case";
-          syncViewToggle();
-        }
-      }
-
-      if (state.selectedCaseId != null) {
-        await refreshSelectedCase();
-      } else {
+    } catch (err) {
+      if (err.status !== 401) {
+        state.selectedCase = null;
         renderCaseDetail();
       }
-
-      renderCasesList();
-      renderKpis();
-      renderFeed();
-      renderGraph();
-      setPollStatus("live", "Live · 2s");
-    } catch {
-      setPollStatus("err", "Backend offline");
-    } finally {
-      state.polling = false;
-    }
-  }
-
-  async function handleStart() {
-    try {
-      await apiFetch("/api/simulator/start", { method: "POST" });
-      showToast("Normal traffic started.", "ok");
-      await pollOnce();
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  }
-
-  async function handleScam() {
-    try {
-      await apiFetch("/api/simulator/scam", { method: "POST" });
-      showToast("Scam scenario triggered — watching the trail…", "ok");
-      setTimeout(pollOnce, 350);
-    } catch (err) {
-      showToast(err.message, "error");
     }
   }
 
@@ -913,12 +1056,14 @@
     state.transactions = [];
     state.txById.clear();
     state.cases = [];
+    state.newestCaseId = 0;
     state.selectedCaseId = null;
     state.selectedCase = null;
     state.autoSwitchedCaseId = null;
     state.viewMode = "all";
     state.accountFilter = "all";
     state.layoutSig = "";
+    state.freshTxIds.clear();
     syncViewToggle();
     el("case-report-text").classList.add("hidden");
     el("case-report-text").textContent = "";
@@ -929,61 +1074,245 @@
     renderGraph();
   }
 
-  async function handleReset() {
+  async function pollOnce() {
+    if (state.polling) return;
+    state.polling = true;
+    if (!state.hasLoadedOnce) renderFeed();
+    setConsoleLoading(true);
     try {
-      await apiFetch("/api/simulator/reset", { method: "POST" });
-      clearView();
-      showToast("Demo data reset.", "ok");
+      const [newTxs, cases, status, modeRes, allowlist, audit] = await Promise.all([
+        apiFetch(`/api/transactions?afterId=${state.afterId}`),
+        apiFetch("/api/cases"),
+        apiFetch("/api/status"),
+        apiFetch("/api/mode").catch(() => null),
+        apiFetch("/api/allowlist").catch(() => null),
+        apiFetch("/api/audit").catch(() => null),
+      ]);
+
+      // Cross-tab reset sync (preserved from Atharva)
+      if (state.resetAt && state.resetAt !== status.resetAt) {
+        state.resetAt = status.resetAt;
+        clearView();
+        return;
+      }
+      state.resetAt = status.resetAt;
+      showServices(status);
+
+      if (modeRes && modeRes.mode) {
+        state.rolloutMode = modeRes.mode;
+        syncRolloutUI(false);
+      }
+      if (Array.isArray(allowlist)) state.allowlist = allowlist;
+      if (Array.isArray(audit)) state.auditLogs = audit;
+
+      let arrivedCount = 0;
+      if (Array.isArray(newTxs) && newTxs.length > 0) {
+        const exp = Date.now() + 1600;
+        for (const tx of newTxs) {
+          if (!state.txById.has(tx.id)) {
+            state.txById.add(tx.id);
+            state.transactions.push(tx);
+            if (state.initialLoadDone) {
+              state.freshTxIds.set(tx.id, exp);
+              arrivedCount++;
+            }
+          }
+          if (tx.id > state.afterId) state.afterId = tx.id;
+        }
+      }
+      if (arrivedCount > 0) {
+        markStreamActive(3200, `+${arrivedCount} LIVE`);
+      }
+      state.initialLoadDone = true;
+      state.hasLoadedOnce = true;
+
+      if (Array.isArray(cases)) {
+        state.cases = cases;
+        const newest = cases.reduce((max, c) => Math.max(max, c.id), 0);
+        if (newest > (state.newestCaseId || 0)) state.selectedCaseId = newest;
+        state.newestCaseId = newest;
+        if (state.cases.length === 0) {
+          state.selectedCaseId = null;
+          state.selectedCase = null;
+        } else if (state.selectedCaseId == null || !state.cases.some((c) => c.id === state.selectedCaseId)) {
+          state.selectedCaseId = state.cases[0].id;
+        }
+        if (state.selectedCaseId != null && state.autoSwitchedCaseId !== state.selectedCaseId) {
+          state.autoSwitchedCaseId = state.selectedCaseId;
+          state.viewMode = "case";
+          syncViewToggle();
+        }
+      }
+
+      if (state.selectedCaseId != null) await refreshSelectedCase();
+      else renderCaseDetail();
+
+      renderCasesList();
+      renderKpis();
+      renderFeed();
+      renderAllowlist();
+      renderCounters();
+      renderAudit();
+      renderConsoleTabs();
+      renderGraph();
+      setPollStatus("live", "Live · 2s");
     } catch (err) {
-      showToast(err.message, "error");
+      if (err.status !== 401) setPollStatus("err", "Backend offline");
+    } finally {
+      setConsoleLoading(false);
+      state.polling = false;
+    }
+  }
+
+  async function setRolloutMode(mode) {
+    try {
+      const res = await apiFetch("/api/mode", {
+        method: "PUT",
+        body: JSON.stringify({ mode }),
+      });
+      state.rolloutMode = res.mode;
+      syncRolloutUI(true);
+      showToast(`Mode set to ${res.mode}.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    }
+  }
+
+  async function addAllowlist(e) {
+    e.preventDefault();
+    const accountId = Number(el("allowlist-account").value);
+    const reason = el("allowlist-reason").value.trim();
+    if (!accountId || !reason) return;
+    setBtnLoading("btn-allowlist-add", true);
+    try {
+      state.allowlist = await apiFetch("/api/allowlist", {
+        method: "POST",
+        body: JSON.stringify({ accountId, reason }),
+      });
+      el("allowlist-account").value = "";
+      el("allowlist-reason").value = "";
+      renderAllowlist();
+      renderConsoleTabs();
+      showToast(`Account #${accountId} verified & allowlisted.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      setBtnLoading("btn-allowlist-add", false);
+    }
+  }
+
+  async function removeAllowlist(accountId) {
+    try {
+      await apiFetch(`/api/allowlist/${accountId}`, { method: "DELETE" });
+      showToast(`Removed #${accountId} from allowlist.`, "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
     }
   }
 
   function openReleaseModal(caseId, acc) {
-    state.pendingRelease = { caseId, accountId: acc.id, name: acc.name || `#${acc.id}` };
+    state.pendingModal = { kind: "release", caseId, accountId: acc.id, name: acc.name || `#${acc.id}` };
     const isSuspect = acc.role === "SUSPECT" && acc.status === "FROZEN";
     el("release-modal-title").textContent = isSuspect
-      ? `Unfreeze & release ${state.pendingRelease.name}?`
-      : `Release hold on ${state.pendingRelease.name}?`;
+      ? `Unfreeze & release ${state.pendingModal.name}?`
+      : `Release hold on ${state.pendingModal.name}?`;
     el("release-modal-summary").textContent = isSuspect
-      ? `This will lift the ${formatINR(acc.heldAmount)} hold and set ${state.pendingRelease.name} back to ACTIVE so transfers can resume (if not suspect in another open case).`
-      : `This will release the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingRelease.name} (${acc.role}) in Case #${caseId}.`;
+      ? `Lifts the ${formatINR(acc.heldAmount)} hold and restores ${state.pendingModal.name} to ACTIVE (if not suspect in another open case).`
+      : `Releases the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingModal.name} (${acc.role}) in Case #${caseId}.`;
+    el("release-confirm").textContent = "Confirm Release";
+    el("release-modal").classList.remove("hidden");
+  }
+
+  function openDismissModal(caseId) {
+    state.pendingModal = { kind: "dismiss", caseId };
+    el("release-modal-title").textContent = `Dismiss Case #${caseId} as false alarm?`;
+    el("release-modal-summary").textContent = `Releases EVERY frozen and held account in Case #${caseId} and marks the case CLOSED.`;
+    el("release-confirm").textContent = "Release All";
     el("release-modal").classList.remove("hidden");
   }
 
   function closeReleaseModal() {
-    state.pendingRelease = null;
+    state.pendingModal = null;
     el("release-modal").classList.add("hidden");
   }
 
-  async function confirmRelease() {
-    if (!state.pendingRelease) return;
-    const { caseId, accountId, name } = state.pendingRelease;
-    const btn = el("release-confirm");
-    btn.disabled = true;
+  async function confirmModal() {
+    if (!state.pendingModal) return;
+    const action = state.pendingModal;
+    setBtnLoading("release-confirm", true);
     try {
-      const updated = await apiFetch(`/api/cases/${caseId}/release`, {
-        method: "POST",
-        body: JSON.stringify({ accountId }),
-      });
+      if (action.kind === "dismiss") {
+        state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/dismiss`, { method: "POST" });
+        showToast(`Case #${action.caseId} dismissed — all accounts released.`, "ok");
+      } else {
+        state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/release`, {
+          method: "POST",
+          body: JSON.stringify({ accountId: action.accountId }),
+        });
+        showToast(`Released hold on ${action.name}.`, "ok");
+      }
       closeReleaseModal();
-      state.selectedCase = updated;
       renderCaseDetail();
       renderKpis();
       renderGraph();
-      showToast(`Released hold on ${name}.`, "ok");
       await pollOnce();
     } catch (err) {
-      showToast(err.message || "Release endpoint unavailable.", "error");
+      if (err.status !== 401) showToast(err.message, "error");
     } finally {
-      btn.disabled = false;
+      setBtnLoading("release-confirm", false);
+    }
+  }
+
+  async function handleStart() {
+    setBtnLoading("btn-start", true);
+    try {
+      await apiFetch("/api/simulator/start", { method: "POST" });
+      markStreamActive(6000, "TRAFFIC LIVE");
+      showToast("Normal traffic started.", "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      setBtnLoading("btn-start", false);
+    }
+  }
+
+  async function handleScam() {
+    setBtnLoading("btn-scam", true);
+    try {
+      await apiFetch("/api/simulator/scam", { method: "POST" });
+      markStreamActive(10000, "TRACING SCAM");
+      showToast("Scam scenario triggered — watching the trail…", "ok");
+      setTimeout(pollOnce, 350);
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      setBtnLoading("btn-scam", false);
+    }
+  }
+
+  async function handleReset() {
+    setBtnLoading("btn-reset", true);
+    try {
+      await apiFetch("/api/simulator/reset", { method: "POST" });
+      clearView();
+      state.rolloutMode = "AUTO_HOLD";
+      syncRolloutUI(false);
+      showToast("Demo data reset (Auto Hold restored).", "ok");
+      await pollOnce();
+    } catch (err) {
+      if (err.status !== 401) showToast(err.message, "error");
+    } finally {
+      setBtnLoading("btn-reset", false);
     }
   }
 
   async function handleReport() {
     if (!state.selectedCaseId) return;
-    const btn = el("btn-report");
-    btn.disabled = true;
+    setBtnLoading("btn-report", true);
     try {
       const res = await apiFetch(`/api/cases/${state.selectedCaseId}/report`, { method: "POST" });
       const reportEl = el("case-report-text");
@@ -991,9 +1320,9 @@
       reportEl.classList.remove("hidden");
       showToast("Case report generated.", "ok");
     } catch (err) {
-      showToast(err.message || "Report endpoint unavailable yet.", "error");
+      if (err.status !== 401) showToast(err.message || "Report endpoint unavailable.", "error");
     } finally {
-      btn.disabled = false;
+      setBtnLoading("btn-report", false);
     }
   }
 
@@ -1002,37 +1331,48 @@
     el("btn-scam").addEventListener("click", handleScam);
     el("btn-reset").addEventListener("click", handleReset);
     el("btn-report").addEventListener("click", handleReport);
+    el("btn-dismiss").addEventListener("click", () => {
+      if (state.selectedCaseId != null) openDismissModal(state.selectedCaseId);
+    });
+    el("allowlist-form").addEventListener("submit", addAllowlist);
 
-    el("btn-view-all").addEventListener("click", () => {
-      state.viewMode = "all";
-      syncViewToggle();
-      renderGraph();
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setRolloutMode(btn.dataset.mode));
     });
-    el("btn-view-case").addEventListener("click", () => {
-      state.viewMode = "case";
-      syncViewToggle();
-      renderGraph();
-    });
-    el("btn-fit").addEventListener("click", () => {
-      if (state.cy) state.cy.fit(undefined, 40);
-    });
-    document.querySelectorAll(".filter-tab").forEach((tab) => {
+    const modePopup = el("mode-popup");
+    if (modePopup) {
+      modePopup.addEventListener("click", () => {
+        clearTimeout(state.modePopupTimer);
+        modePopup.classList.add("hidden");
+      });
+    }
+
+    el("btn-view-all").addEventListener("click", () => { state.viewMode = "all"; syncViewToggle(); renderGraph(); });
+    el("btn-view-case").addEventListener("click", () => { state.viewMode = "case"; syncViewToggle(); renderGraph(); });
+    el("btn-fit").addEventListener("click", () => { if (state.cy) state.cy.fit(undefined, 40); });
+
+    document.querySelectorAll("#account-filters .filter-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         state.accountFilter = tab.dataset.filter || "all";
         renderCaseDetail();
       });
     });
 
+    document.querySelectorAll(".console-tabs .filter-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.consoleTab = tab.dataset.tab || "transfers";
+        renderConsoleTabs();
+      });
+    });
+
     el("release-cancel").addEventListener("click", closeReleaseModal);
     el("release-modal-close").addEventListener("click", closeReleaseModal);
-    el("release-confirm").addEventListener("click", confirmRelease);
+    el("release-confirm").addEventListener("click", confirmModal);
     el("release-modal").addEventListener("click", (e) => {
       if (e.target.id === "release-modal") closeReleaseModal();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !el("release-modal").classList.contains("hidden")) {
-        closeReleaseModal();
-      }
+      if (e.key === "Escape" && !el("release-modal").classList.contains("hidden")) closeReleaseModal();
     });
   }
 
@@ -1100,6 +1440,7 @@
     initGraph();
     wireControls();
     syncViewToggle();
+    syncRolloutUI(false);
     pollOnce();
     setInterval(pollOnce, POLL_MS);
   });

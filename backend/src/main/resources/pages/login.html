@@ -4,39 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuleTrace login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
-         background: linear-gradient(135deg, #5B3DF5, #EC4899 60%, #F97316);
-         color: #14143A; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { width: 100%; max-width: 400px; background: #fff; border: 1px solid #D5D9F5;
-         border-radius: 16px; padding: 32px 28px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 20px; }
-  .mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
-          background: #5B3DF5; color: #fff; }
-  .sim { margin-left: auto; font-size: 11px; font-weight: 600; color: #C2410C;
-         border: 1px solid rgba(194,65,12,.4); border-radius: 99px; padding: 2px 9px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .lead { color: #6A6D9C; margin: 0 0 20px; }
-  label.field { display: block; font-size: 13px; color: #6A6D9C; margin-bottom: 14px; }
-  input[type=text], input[type=password] { width: 100%; margin-top: 5px; padding: 11px 12px; font: inherit;
-         color: #14143A; background: #F6F7FF; border: 1px solid #B4BBEB; border-radius: 9px; }
-  input:focus { outline: 2px solid #5B3DF5; outline-offset: -1px; }
-  .show { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #6A6D9C; margin-bottom: 18px; }
-  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
-  legend { font-size: 13px; color: #6A6D9C; margin-bottom: 6px; }
-  .role { display: flex; gap: 10px; border: 1px solid #D5D9F5; border-radius: 10px; padding: 11px 12px;
-          margin-bottom: 8px; cursor: pointer; }
-  .role:has(input:checked) { border-color: #5B3DF5; background: rgba(91,61,245,.10); }
-  .role input { margin-top: 5px; }
-  .role small { display: block; color: #6A6D9C; }
-  button { width: 100%; padding: 12px; font: inherit; font-weight: 600; color: #fff; background: #5B3DF5;
-           border: 0; border-radius: 9px; cursor: pointer; }
-  button:hover { filter: brightness(1.1); }
+         background-color: #FAF7F2;
+         background-image: radial-gradient(560px circle at 72% 24%, rgba(180,83,9,.08), rgba(226,214,194,.22) 38%, transparent 70%),
+                           radial-gradient(rgba(122,112,101,.22) 1px, transparent 1px);
+         background-size: auto, 24px 24px;
+         color: #1C1917; font: 14px/1.5 "Manrope", sans-serif; }
+  main { width: 100%; max-width: 420px; background: #FFFFFF; border: 1px solid #C9BCAA;
+         border-top: 3px solid #3E2723;
+         border-radius: 6px; padding: 32px 28px; box-shadow: 0 24px 64px rgba(28,25,23,.14); }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: "Bricolage Grotesque", sans-serif;
+           font-size: 20px; font-weight: 800; letter-spacing: -0.03em; color: #3E2723; margin-bottom: 24px; }
+  .mark { width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center;
+          background: #3E2723; border: 1px solid #2A1916; color: #FFFDF9; font-size: 16px; }
+  .sim { margin-left: auto; font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 600;
+         letter-spacing: .04em; color: #92400E; background: rgba(180,83,9,.085);
+         border: 1px solid rgba(180,83,9,.36); border-radius: 3px; padding: 2px 8px; }
+  h1 { font-family: "Bricolage Grotesque", sans-serif; font-size: 32px; font-weight: 800;
+       letter-spacing: -0.03em; line-height: 1.05; margin: 0 0 8px; color: #1C1917; }
+  .lead { color: #575049; font-weight: 300; margin: 0 0 24px; }
+  label.field { display: block; font-size: 12px; font-weight: 600; color: #575049; margin-bottom: 16px; }
+  input[type=text], input[type=password] { width: 100%; margin-top: 6px; padding: 10px 12px; font: inherit;
+         color: #1C1917; background: #FAF7F2; border: 1px solid #C9BCAA; border-radius: 4px; }
+  input:focus { outline: none; border-color: #B45309; background: #FFFFFF; }
+  .show { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #575049; margin-bottom: 20px; }
+  input[type=checkbox] { accent-color: #3E2723; }
+  fieldset { border: 0; padding: 0; margin: 0 0 20px; }
+  legend { font-size: 12px; font-weight: 600; color: #575049; margin-bottom: 8px; }
+  .role { display: flex; gap: 10px; border: 1px solid #DED4C3; border-radius: 4px; padding: 11px 12px;
+          margin-bottom: 8px; cursor: pointer; background: #FAF7F2; }
+  .role:has(input:checked) { border-color: #B45309; background: rgba(180,83,9,.085); }
+  .role input { margin-top: 4px; accent-color: #B45309; }
+  .role small { display: block; color: #575049; font-weight: 300; }
+  button { width: 100%; padding: 12px; font-family: "Manrope", sans-serif; font-size: 14px; font-weight: 700;
+           color: #FFFDF9; background: #3E2723; border: 1px solid #2A1916; border-radius: 4px; cursor: pointer;
+           transition: background-color 140ms ease, border-color 140ms ease; }
+  button:hover { background: #B45309; border-color: #92400E; }
   button:disabled { opacity: .5; cursor: wait; }
-  #message { color: #E11D48; min-height: 22px; margin: 12px 0 0; text-align: center; }
-  .switch { text-align: center; color: #6A6D9C; margin: 8px 0 0; }
-  a { color: #5B3DF5; }
+  #message { color: #B42318; font-weight: 600; min-height: 22px; margin: 12px 0 0; text-align: center; font-size: 13px; }
+  .switch { text-align: center; color: #575049; margin: 12px 0 0; font-size: 13px; }
+  a { color: #B45309; font-weight: 600; text-decoration: none; }
+  a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
