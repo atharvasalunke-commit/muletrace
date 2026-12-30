@@ -38,6 +38,11 @@ Edit only the folders your human owns.
 
 - Since 30 Dec anyone can register as staff or security, with JWT logins and a dashboard per
   user. Asked for by Atharva for the demo.
+- A several-banks check was added on 30 Dec: one file with a section per bank, people matched by name (simulated).
+  Asked for by Atharva. The server picks 2 to 4 of five real Indian banks at
+  random, saved per user; all data under them is made
+  up, and the page says so. That check also flags a move of 80% or more (from 10000) to one's own
+  account at another bank within 60 minutes. The main dashboard rule is unchanged.
 - Redis was added on 30 Dec for the live counters only. The rule always reads MySQL.
 
 ## Stack

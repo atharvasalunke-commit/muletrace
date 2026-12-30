@@ -17,3 +17,9 @@ Real bugs we hit: what broke, why, and how it was fixed.
   transfer, held or froze it again. Three tests failed.
 - **Why:** release only set the held amount to 0. Each new trace recalculated it from scratch.
 - **Fix:** `case_accounts.released` records the release. Traces and new alerts keep it.
+
+## A six-bank story had the time 09:60 (31 Dec)
+
+- **What broke:** with six banks, the made-up "moves between own banks" story could not be checked.
+- **Why:** each hop added ten minutes to 09:10, so the fifth one was written as 09:60.
+- **Fix:** hops are five minutes apart, and a test runs the story with six banks.
