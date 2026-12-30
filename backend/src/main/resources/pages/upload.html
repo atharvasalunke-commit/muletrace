@@ -46,6 +46,7 @@
   <p><input type="file" id="file" accept=".csv,.txt,text/csv"></p>
   <textarea id="csv" rows="10" placeholder="from,to,amount"></textarea>
   <p><button id="load">Show on dashboard</button> <button id="analyze">Only preview</button></p>
+  <p><button id="saveData">Download my file</button> <button id="saveResult">Download results</button></p>
   <p id="message"></p>
   <div id="result"></div>
 </main>
@@ -236,7 +237,7 @@ Rules:
 
   // one action at a time, so a double click cannot load twice
   async function run(action) {
-    const buttons = ['load', 'analyze', 'sample'].map(byId);
+    const buttons = ['load', 'analyze', 'sample', 'saveData', 'saveResult'].map(byId);
     buttons.forEach(b => b.disabled = true);
     byId('message').textContent = '';
     try {
@@ -257,6 +258,39 @@ Rules:
     await post('/api/simulator/reset');
     await post('/api/simulator/scam');
     location.href = '/';
+  });
+
+  // made in the browser, so the server keeps no copy
+  function download(name, text) {
+    const link = element('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  // quoted, and never starting like a spreadsheet formula
+  const field = value => {
+    const text = String(value);
+    return '"' + (/^[=+\-@\t]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"';
+  };
+
+  byId('saveData').onclick = () => {
+    const rows = byId('csv').value.split('\n').filter(row => row.trim() && !row.trim().startsWith('```'));
+    byId('message').textContent = rows.length ? '' : 'There is no file to download yet';
+    if (rows.length) download('muletrace-data.csv', rows.join('\n') + '\n');
+  };
+
+  byId('saveResult').onclick = () => run(async () => {
+    const data = await post('/api/analyze', { csv: byId('csv').value });
+    const rows = [['suspect', 'scam_source', 'held', 'withdrawn', 'why', 'account', 'role', 'account_held']];
+    for (const c of data.cases) {
+      for (const a of c.accounts) {
+        rows.push([c.suspect, c.stolen, c.held, c.lost, c.reasons.join('. '), a.name, a.role, a.held]);
+      }
+    }
+    if (!data.cases.length) rows.push(['No scam pattern found', 0, 0, 0, '', '', '', 0]);
+    download('muletrace-results.csv', rows.map(row => row.map(field).join(',')).join('\n') + '\n');
   });
 
   byId('analyze').onclick = () => run(async () => {
