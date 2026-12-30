@@ -33,7 +33,7 @@ public class SecurityConfig {
     public static final String TOKEN_COOKIE = "mt_token";
 
     private static final Set<String> OPEN = Set.of(
-            "/login", "/register", "/logout", "/api/auth/login", "/api/auth/register");
+            "/login", "/register", "/logout", "/api/auth/login", "/api/auth/register", "/assets/login-hero.mp4");
 
     @Bean
     SecurityFilterChain security(HttpSecurity http) throws Exception {
