@@ -445,7 +445,7 @@ No. The bank names are real, but every person, account and payment is made up.
 
 ## 14. Test it yourself
 
-How to start the site is in the [README](../README.md#how-to-run-it).
+How to start the site is in the [setup guide](run-locally.md).
 
 1. Open `/` without logging in. You should land on the login page.
 2. Create a staff user. Staff should not see **Admin** or be able to release money.
