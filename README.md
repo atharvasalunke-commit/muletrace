@@ -72,8 +72,9 @@ Measured on our own machine, with simulated data.
 ## Project design
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 25, "nodeSpacing": 90, "subGraphTitleMargin": {"top": 4, "bottom": 22}}}}%%
 flowchart TB
-    B["<b>Browser</b><br/>dashboard, upload, admin"]
+    B["<b>Browser</b><br/>dashboard, upload, admin<br/>asks every 2 seconds"]
     subgraph S["Spring Boot backend (Java 25)"]
         direction TB
         A["Login and API"] --> W["1. Transfer worker<br/>one payment at a time"]
@@ -86,7 +87,7 @@ flowchart TB
     M[("<b>MySQL</b><br/>accounts, payments, cases")]
     D[("<b>Redis</b><br/>limits, logouts, live counts")]
     P["<b>Model service</b><br/>Python, XGBoost"]
-    B <-->|"asks every 2 seconds"| A
+    B <--> A
     W <--> M
     T <--> M
     A <--> D
