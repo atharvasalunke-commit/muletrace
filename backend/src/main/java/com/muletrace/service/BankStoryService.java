@@ -9,10 +9,14 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 
 /**
- * Writes made-up cases over the chosen banks, any mix of them at once. HOP: a mule moves the money
+ * Writes a prompt and a ready-made sample over the chosen banks, for any mix of cases at once. The
+ * prompt only tells the story and its rules, so the AI tool invents the people, amounts and times
+ * itself. Its rules are a little stricter than the detector's, to leave room for mistakes. HOP: a mule moves the money
  * between their own accounts and then takes it out. SPLIT: a mule pays four others from accounts in
  * different banks. SPREAD and CHAIN happen inside one of the banks. SALARY: an ordinary salary day that should raise nothing.
  */
@@ -38,56 +42,30 @@ public class BankStoryService {
         Iterator<String> next = people.iterator();
 
         List<Line> lines = new ArrayList<>();
-        List<String> cast = new ArrayList<>();
-        List<String> stories = new ArrayList<>();
         // each story has its own people, so that one cannot change the result of another
         for (Type type : EnumSet.copyOf(types)) {
             List<String> names = new ArrayList<>();
             for (int i = 0; i < size(type); i++) {
                 names.add(next.next() + " " + "BCDGHJKLMNPRSTV".charAt(random.nextInt(15)));
             }
-            cast.addAll(names);
-            switch (type) {
-                case SPREAD -> {
-                    lines.addAll(spread(names));
-                    stories.add("Mule case inside " + banks.get(0) + ": " + names.get(1)
-                            + " receives one victim's money and quickly splits it across mules.");
-                }
-                case CHAIN -> {
-                    lines.addAll(chain(names));
-                    stories.add("Mule case inside " + banks.get(1) + ": " + names.get(1)
-                            + " splits one victim's money, and one mule passes it on through a chain.");
-                }
-                case HOP -> {
-                    lines.addAll(hop(banks, names));
-                    stories.add("Rare mule case: " + names.get(1) + " has accounts at " + String.join(" and at ", banks)
-                            + ", and moves one victim's money between them before taking it out as cash.");
-                }
-                case SPLIT -> {
-                    lines.addAll(split(banks.size(), names));
-                    stories.add("Rare mule case: " + names.get(1) + " has accounts at " + String.join(" and at ", banks)
-                            + ", and splits one victim's money across mules from those accounts.");
-                }
-                case SALARY -> {
-                    lines.addAll(salary(banks, names));
-                    stories.add("No scam: " + names.get(0) + " is an employer paying salaries to people at "
-                            + "different banks.");
-                }
-            }
+            lines.addAll(switch (type) {
+                case SPREAD -> spread(names);
+                case CHAIN -> chain(names);
+                case HOP -> hop(banks, names);
+                case SPLIT -> split(banks.size(), names);
+                case SALARY -> salary(banks, names);
+            });
         }
 
-        StringBuilder needed = new StringBuilder();
         StringBuilder sample = new StringBuilder();
         for (int i = 0; i < banks.size(); i++) {
             int bank = i;
-            List<Line> mine = lines.stream().filter(l -> l.bank() == bank).toList();
-            needed.append(section(banks.get(i), mine)).append('\n');
-            List<Line> more = new ArrayList<>(mine);
+            List<Line> more = new ArrayList<>(lines.stream().filter(l -> l.bank() == bank).toList());
             more.add(new Line(i, "09:30", "Lata " + i + ",Sunil " + i + ",1200,09:30"));
             more.add(new Line(i, "14:30", "Pooja " + i + ",Imran " + i + ",800,14:30"));
             sample.append(section(banks.get(i), more)).append('\n');
         }
-        return new BankStory(banks, prompt(banks, needed.toString().strip(), cast, stories), sample.toString().strip());
+        return new BankStory(banks, prompt(banks, types), sample.toString().strip());
     }
 
     private static int size(Type type) {
@@ -189,28 +167,74 @@ public class BankStoryService {
                 lines.stream().sorted(Comparator.comparing(Line::time)).map(Line::text).toList()) + "\n";
     }
 
-    private static String prompt(List<String> banks, String needed, List<String> cast, List<String> stories) {
+    /** What happens, without any name, amount or time the AI tool could just copy. */
+    private static String story(Type type, List<String> banks) {
+        String first = banks.get(0);
+        return switch (type) {
+            case SPREAD -> """
+                    Fast split, all inside %s. A victim is tricked into one large payment to a mule. Within
+                       an hour the mule pays 4 or 5 different people, together at least 70%% of that money. One of
+                       them withdraws part of their share as cash.""".formatted(first);
+            case CHAIN -> """
+                    Chain, all inside %s. A victim is tricked into one large payment to a mule. Within an hour
+                       the mule pays 4 or 5 different people, together at least 70%% of that money. One of them passes
+                       their whole share to a new person, who passes it to another new person, who withdraws part
+                       of it as cash.""".formatted(banks.get(1));
+            case HOP -> """
+                    Own accounts. One mule has an account at every bank, under exactly the same name. A victim
+                       pays them 30000 or more at %s, in one payment. The mule withdraws at most 10%% as cash, and
+                       then moves all the rest between their own accounts: %s. The first move is within 30
+                       minutes of the victim's payment. At the last bank they withdraw it all as cash."""
+                    .formatted(first, String.join(", then ", banks));
+            case SPLIT -> """
+                    Split from several banks. One mule has an account at every bank, under exactly the same
+                       name. A victim pays them one large amount at %s. After that the mule pays 4 different people,
+                       about a fifth of that money to each. The 4 payments are spread over all the banks: each is
+                       in the section of the bank it is paid from.""".formatted(first);
+            case SALARY -> """
+                    Salary day, no scam. An employer at %s pays salaries to 4 employees, some of them at the
+                       other banks. Nobody pays the employer.""".formatted(first);
+        };
+    }
+
+    private static String prompt(List<String> banks, Set<Type> types) {
+        List<String> stories = EnumSet.copyOf(types).stream().map(type -> story(type, banks)).toList();
+        String numbered = IntStream.range(0, stories.size())
+                .mapToObj(i -> (i + 1) + ". " + stories.get(i))
+                .collect(Collectors.joining("\n"));
+        String headings = banks.stream().map(b -> "for " + b + ":\nfrom,to,amount,time")
+                .collect(Collectors.joining("\n...\n"));
         return """
                 Create made-up practice data for a student simulation of %d banks in India: %s.
-                Nothing in it is real: invent every person, and use no real account numbers.
+                Nothing in it is real. Invent every person, amount and time yourself, and use no real
+                account numbers.
 
-                These things happen on this day:
-                - %s
-                Nearly all other payments are ordinary.
-                "name@bank" means that person's own account at that other bank.
-
-                Reply with one CSV only, no explanation. Give each bank its own section, starting with its
-                heading. Keep the headings and these lines exactly as written:
-
+                What happens on this day. Use different people for each item:
                 %s
 
-                Then add 5 to 8 ordinary payments to every section, between other invented people:
-                - first names common in India, without commas and without the @ sign
-                - never use these names: %s
-                - nobody pays more than 2 different people
-                - random, realistic amounts in rupees, as plain numbers
-                - time as HH:MM between 09:00 and 18:00, and each section in time order
-                """.formatted(banks.size(), String.join(", ", banks), String.join("\n- ", stories), needed,
-                String.join(", ", cast));
+                Also add 5 to 8 ordinary payments to every bank, between other people who are in none of the
+                items above. None of them pays more than 2 different people.
+
+                Reply with one CSV only, no explanation. Give each bank its own section, with exactly these
+                headings:
+
+                %s
+                ...
+
+                Rules:
+                - One payment per line, in the section of the bank it is paid from, in time order. Write each
+                  payment once: not again under the bank that receives it.
+                - Names are a first name and a surname common in India, without commas, 30 characters
+                  at most. Every person has a different name, and is written the same way everywhere.
+                - For a payment to an account at another bank, write NAME@BANK in the to column, with the
+                  full bank name from its heading, not a short form such as SBI. For example, a move to an own account: NAME,NAME@%s,AMOUNT,TIME
+                - For a cash withdrawal, write CASH in the to column.
+                - amount is a plain number in rupees, without commas or symbols. Choose random, realistic ones.
+                - time is HH:MM between 09:00 and 18:00. Money must arrive before it is sent on, also when it
+                  comes from another bank.
+                - Nobody pays their own name without @BANK after it.
+
+                Before you reply, check every line against these rules and correct it.
+                """.formatted(banks.size(), String.join(", ", banks), numbered, headings, banks.getLast());
     }
 }

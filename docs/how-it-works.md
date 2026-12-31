@@ -178,6 +178,10 @@ Nobody can get real scam data, so the page writes a **prompt**. You paste it int
 answers with made-up payments for the scenarios you ticked. For several banks, the server picks 2 to
 4 of five main Indian banks at random and gives one prompt for all of them.
 
+The prompt tells only the story and its rules, for example "the mule moves the rest to their own
+account at the next bank". The AI tool invents every name, amount and time. MuleTrace never sees the
+prompt, and nothing in the file says who the mule is.
+
 You can then see the results on their own page, which saves nothing on the server, or press **Show
 on live dashboard**, which replaces the sample data until you go back to it.
 

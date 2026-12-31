@@ -48,3 +48,11 @@ Real bugs we hit: what broke, why, and how it was fixed.
 - **Why:** the whole file was one task on the single worker thread.
 - **Fix:** each payment of a file is its own task, so others go in between. The longest wait we measured
   is now 0.28 seconds. The case list also went from 236 database queries to 8.
+
+## ChatGPT's answers for several banks were refused (31 Dec)
+
+- **What broke:** we first let an AI tool invent the whole scam, and our site refused its file.
+- **Why:** the 40-character limit for a name also counted the bank after the `@`, so our own format could
+  break it. ChatGPT also shortened bank names ("PNB Hyderabad") and wrote a move under both banks.
+- **Fix:** the bank name no longer counts, short bank names are matched when only one bank fits, and a move
+  written twice counts once. The prompt now rules out the rest, and unclear lines are still refused.

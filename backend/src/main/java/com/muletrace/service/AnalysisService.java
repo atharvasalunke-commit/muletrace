@@ -220,7 +220,7 @@ public class AnalysisService {
 
     /**
      * A line without a comma is a heading. AI tools decorate them ("**For HDFC Bank Pune:**"), so
-     * signs around the name and the word "for" are dropped. A heading with no payments is ignored.
+     * signs around the name and the word "for" are dropped. A heading may have no payments under it.
      */
     static List<BankFile> sections(String file) {
         Map<String, StringBuilder> parts = new LinkedHashMap<>();
@@ -242,14 +242,38 @@ public class AnalysisService {
             }
         }
         List<BankFile> banks = parts.entrySet().stream()
-                .filter(e -> !e.getValue().isEmpty())
                 .map(e -> new BankFile(e.getKey(), e.getValue().toString()))
                 .toList();
-        if (banks.size() < 2) {
+        if (banks.stream().filter(b -> !b.csv().isEmpty()).count() < 2) {
             throw new BadRequestException("Needs payments for at least two banks, each under a heading such as "
                     + "for HDFC Bank Pune:");
         }
         return banks;
+    }
+
+    /** AI tools shorten bank names, such as "PNB Pune". Null if it could be no bank or several. */
+    private static String findBank(String written, List<String> headings) {
+        if (headings.contains(written)) {
+            return written;
+        }
+        String wanted = shortName(written);
+        List<String> same = headings.stream().filter(h -> shortName(h).equals(wanted)).toList();
+        if (same.isEmpty() && !wanted.isEmpty()) {
+            // without its city
+            same = headings.stream().filter(h -> shortName(h).startsWith(wanted + " ")).toList();
+        }
+        return same.size() == 1 ? same.getFirst() : null;
+    }
+
+    private static String shortName(String bank) {
+        return bank.toLowerCase().replace("state bank of india", "sbi").replace("punjab national bank", "pnb")
+                .replaceAll("\\bbank\\b|[^\\p{L}\\p{N}]+", " ").replaceAll(" +", " ").strip();
+    }
+
+    /** The same move written a second time, under the bank that receives it. */
+    private static boolean writtenTwice(BankRow self, List<BankRow> rows) {
+        return rows.stream().anyMatch(r -> r.hop() && r.row().from() == self.row().from()
+                && self.bank().equals(r.toBank()) && r.row().amount().compareTo(self.row().amount()) == 0);
     }
 
     /**
@@ -257,17 +281,21 @@ public class AnalysisService {
      * name only, which stands in for the shared identity number a real network would need.
      */
     public BankReport acrossBanks(String file) {
-        List<BankFile> banks = sections(file);
+        List<BankFile> all = sections(file);
+        List<String> headings = all.stream().map(BankFile::name).toList();
+        List<BankFile> banks = all.stream().filter(b -> !b.csv().isEmpty()).toList();
         List<BankReport.Alone> alone = new ArrayList<>();
         Map<String, Set<String>> seenIn = new LinkedHashMap<>();
         Map<String, Long> ids = new LinkedHashMap<>();
         List<String> names = new ArrayList<>();
         List<BankRow> rows = new ArrayList<>();
         StringBuilder merged = new StringBuilder();
-        Set<String> used = banks.stream().map(BankFile::name).collect(Collectors.toSet());
+        Map<BankRow, BadRequestException> toSelf = new LinkedHashMap<>();
+        Map<String, String> ownRows = new LinkedHashMap<>();
 
         for (BankFile bank : banks) {
             int line = 0;
+            StringBuilder own = new StringBuilder();
             for (String row : bank.csv().split("\\R")) {
                 line++;
                 String text = row.strip();
@@ -280,9 +308,9 @@ public class AnalysisService {
                     throw new BadRequestException(where + "needs a time such as 14:05");
                 }
                 String[] to = cell[1].strip().split("@", 2);
-                String toBank = to.length == 2 ? to[1].strip() : null;
-                if (toBank != null && !used.contains(toBank)) {
-                    throw new BadRequestException(where + "no section for the bank " + toBank);
+                String toBank = to.length == 2 ? findBank(to[1].strip(), headings) : null;
+                if (to.length == 2 && toBank == null) {
+                    throw new BadRequestException(where + "no section for the bank " + to[1].strip());
                 }
                 String time = cell[3].strip();
                 try {
@@ -293,9 +321,16 @@ public class AnalysisService {
                             Integer.parseInt(time.substring(0, 2)) * 60 + Integer.parseInt(time.substring(3)),
                             time, bank.name(), toBank);
                     if (target != null && target == from && (toBank == null || toBank.equals(bank.name()))) {
-                        throw bad(line, "an account cannot pay itself");
+                        toSelf.put(next, new BadRequestException(where + "an account cannot pay itself. For a move to "
+                                + "their own account at another bank, write NAME@BANK in the to column"));
+                        continue;
                     }
                     rows.add(next);
+                    // this bank alone cannot tell who owns an account at another bank
+                    own.append(cell[0]).append(',')
+                            .append(toBank == null || toBank.equals(bank.name()) ? to[0]
+                                    : "account " + target + "@" + headings.indexOf(toBank))
+                            .append(',').append(cell[2]).append(',').append(time).append('\n');
                     seenIn.computeIfAbsent(name(names, from), k -> new LinkedHashSet<>()).add(bank.name());
                     if (target != null) {
                         seenIn.computeIfAbsent(name(names, target), k -> new LinkedHashSet<>())
@@ -307,12 +342,15 @@ public class AnalysisService {
                 merged.append(cell[0]).append(',').append(to[0]).append(',').append(cell[2]).append(',')
                         .append(time).append('\n');
             }
-            try {
-                alone.add(new BankReport.Alone(bank.name(), analyze(bank.csv()).cases().size()));
-            } catch (BadRequestException e) {
-                throw new BadRequestException(bank.name() + ": " + e.getMessage());
-            }
+            ownRows.put(bank.name(), own.toString());
         }
+        toSelf.forEach((row, problem) -> {
+            if (!writtenTwice(row, rows)) {
+                throw problem;
+            }
+        });
+        ownRows.forEach((bank, csv) -> alone.add(new BankReport.Alone(bank,
+                csv.isEmpty() ? 0 : analyze(csv).cases().size())));
         if (rows.size() > MAX_ROWS) {
             throw new BadRequestException("All files together can have at most " + MAX_ROWS + " payments");
         }
