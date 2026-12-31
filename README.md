@@ -71,28 +71,7 @@ Measured on our own machine, with simulated data.
 
 ## Project design
 
-```mermaid
-%%{init: {"flowchart": {"rankSpacing": 25, "nodeSpacing": 90, "subGraphTitleMargin": {"top": 4, "bottom": 22}}}}%%
-flowchart TB
-    B["<b>Browser</b><br/>dashboard, upload, admin<br/>asks every 2 seconds"]
-    subgraph S["Spring Boot backend (Java 25)"]
-        direction TB
-        A["Login and API"] --> W["1. Transfer worker<br/>one payment at a time"]
-        W --> F["2. Six facts about the sender<br/>last 24 hours, in SQL"]
-        F --> R{"3. The rule<br/>4+ receivers and<br/>60%+ sent on?"}
-        R -->|"yes"| T["4. Trace the money<br/>and hold what is left"]
-        T --> C["5. Case, reasons, report"]
-        R -->|"no"| N["Nothing happens"]
-    end
-    M[("<b>MySQL</b><br/>accounts, payments, cases")]
-    D[("<b>Redis</b><br/>limits, logouts, live counts")]
-    P["<b>Model service</b><br/>Python, XGBoost"]
-    B <--> A
-    W <--> M
-    T <--> M
-    A <--> D
-    F -.->|"score is only shown"| P
-```
+![Project design: the browser talks to the Spring Boot backend, which uses MySQL, Redis and the model service](docs/project-design.png)
 
 **Choices we made, and why**
 
@@ -118,59 +97,7 @@ browser. We attacked our own site to test it.
 
 ## Database design
 
-```mermaid
-erDiagram
-    accounts ||--o{ transactions : sends
-    accounts |o--o{ transactions : receives
-    transactions ||--o{ fraud_cases : triggers
-    accounts ||--o{ fraud_cases : "is suspect in"
-    fraud_cases ||--|{ case_accounts : has
-    accounts ||--o{ case_accounts : "appears in"
-    accounts ||--o| allowlist : "may be verified"
-    transactions ||..o| model_scores : "scored by model"
-    transactions ||..o| idempotency_keys : "paid once"
-    users ||--o| dashboards : owns
-    dashboards ||--o{ dashboard_widgets : shows
-
-    accounts {
-        bigint id PK
-        varchar holder_name
-        decimal balance
-        decimal held_amount
-        varchar status "ACTIVE or FROZEN"
-    }
-    transactions {
-        bigint id PK
-        bigint from_account_id FK
-        bigint to_account_id FK "empty for cash"
-        decimal amount
-        varchar type "TRANSFER or WITHDRAWAL"
-        varchar status "COMPLETED or BLOCKED"
-        double risk_score "from the rule"
-        datetime created_at
-    }
-    fraud_cases {
-        bigint id PK
-        bigint trigger_transaction_id FK
-        bigint suspect_account_id FK
-        double risk_score
-        json reasons
-        decimal source_amount
-        decimal held_amount
-        decimal withdrawn_amount
-        varchar status "OPEN or CLOSED"
-        text report
-    }
-    case_accounts {
-        bigint case_id PK, FK
-        bigint account_id PK, FK
-        varchar role "VICTIM, SUSPECT or MULE"
-        decimal tainted_amount
-        decimal held_amount
-        boolean released
-        varchar released_by
-    }
-```
+![Database design: accounts, transactions, fraud cases and the accounts in each case](docs/database-design.png)
 
 - **`case_accounts` is the heart of it.** One case has many accounts, and one account can be in many cases.
   This table lets us hold a different amount in each one.
