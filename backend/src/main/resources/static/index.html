@@ -56,7 +56,36 @@
     <span class="mode-popup-timer" id="mode-popup-timer" aria-hidden="true"></span>
   </div>
 
-  <!-- Release / False-Alarm Dismiss Confirmation Modal -->
+  <!-- Case Report Dossier Modal (printable & exportable) -->
+  <div class="modal-backdrop hidden" id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head report-modal-head">
+        <div class="report-modal-brand">
+          <span class="brand-mark brand-mark-sm" aria-hidden="true">M</span>
+          <div>
+            <h3 id="report-modal-title">Case Dossier</h3>
+            <p class="report-modal-sub mono" id="report-modal-sub">SIMULATED DATA · TEMPLATE REPORT (NO AI)</p>
+          </div>
+        </div>
+        <button class="btn btn-icon" id="report-modal-close" type="button" aria-label="Close report">✕</button>
+      </div>
+
+      <div class="report-toolbar" role="toolbar" aria-label="Report export actions">
+        <div class="report-toolbar-group">
+          <button class="btn btn-confirm btn-sm" id="report-act-pdf" type="button">Download PDF</button>
+          <button class="btn btn-secondary btn-sm" id="report-act-print" type="button">Print</button>
+          <button class="btn btn-secondary btn-sm" id="report-act-html" type="button">Download HTML</button>
+          <button class="btn btn-secondary btn-sm" id="report-act-csv" type="button">Download CSV</button>
+          <button class="btn btn-secondary btn-sm" id="report-act-txt" type="button">Download TXT</button>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="report-act-copy" type="button">Copy text</button>
+      </div>
+
+      <div class="report-modal-scroll">
+        <article class="report-sheet" id="report-sheet" aria-label="Generated forensic report"></article>
+      </div>
+    </div>
+  </div>
   <div class="modal-backdrop hidden" id="release-modal" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -226,6 +255,7 @@
             <h2>Cases</h2>
             <p class="panel-sub">Pick a case to see its graph, accounts and actions</p>
           </div>
+          <button class="btn btn-secondary btn-sm hidden" id="btn-export-all" type="button" title="Generate a combined summary report for all cases and shadow alerts">Export all</button>
         </div>
 
         <div class="case-panel-body">
@@ -285,10 +315,25 @@
                 <span class="section-cap">Case actions</span>
                 <div class="act-pair">
                   <button class="btn btn-release btn-reject hidden" id="btn-dismiss" type="button" title="Release every account in this case (SECURITY only)">False alarm: release all</button>
-                  <button class="btn btn-secondary btn-sm" id="btn-report" type="button">Write report</button>
+                  <button class="btn btn-confirm btn-sm" id="btn-report" type="button">Generate report</button>
                 </div>
               </div>
-              <p class="report-text hidden" id="case-report-text"></p>
+              <div class="report-preview-card hidden" id="case-report-preview">
+                <div class="report-preview-top">
+                  <span class="report-preview-meta mono" id="case-report-meta">Report ready</span>
+                  <div class="report-quick-actions">
+                    <button class="btn btn-secondary btn-xs" id="btn-report-open" type="button">Open dossier</button>
+                    <button class="btn btn-confirm btn-xs" id="btn-report-pdf" type="button">PDF</button>
+                    <button class="btn btn-ghost btn-xs" id="btn-report-copy" type="button">Copy</button>
+                    <button class="btn btn-ghost btn-xs" id="btn-report-html" type="button">HTML</button>
+                    <button class="btn btn-ghost btn-xs" id="btn-report-csv" type="button">CSV</button>
+                  </div>
+                </div>
+                <details class="report-raw-details">
+                  <summary>Preview raw template text</summary>
+                  <p class="report-text" id="case-report-text"></p>
+                </details>
+              </div>
             </div>
           </div>
         </div>

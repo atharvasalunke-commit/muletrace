@@ -29,7 +29,9 @@ final class PagePolicy {
         for (Resource page : new PathMatchingResourcePatternResolver().getResources("classpath:pages/*.html")) {
             Matcher script = INLINE.matcher(page.getContentAsString(StandardCharsets.UTF_8));
             while (script.find()) {
-                hashes.add("'sha256-" + sha256(script.group(1)) + "'");
+                // HTML parsers normalize CRLF/CR to LF before computing CSP script hashes
+                String body = script.group(1).replace("\r\n", "\n").replace("\r", "\n");
+                hashes.add("'sha256-" + sha256(body) + "'");
             }
         }
         return "default-src 'none'; "
