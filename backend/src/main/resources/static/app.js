@@ -1,4 +1,4 @@
-/* MuleTrace Dashboard — Warm White & Beige Editorial Ledger (DESIGN.md)
+/* MuleTrace Dashboard — Warm White & Beige Editorial Ledger
  * Wired to Atharva's latest backend: JWT cookie auth, GET/PUT /api/mode (AUTO_HOLD | SHADOW),
  * GET /api/status, POST /api/cases/{id}/release, /dismiss, /report,
  * GET/POST/DELETE /api/allowlist, GET /api/counters, GET /api/audit,
@@ -27,6 +27,7 @@
     resetAt: null,
     transactions: [],
     txById: new Set(),
+    unscored: new Map(), // payment id -> polls left to wait for its rule score
     modelScores: {},
     cases: [],
     newestCaseId: 0,
@@ -76,8 +77,10 @@
 
   function formatTime(iso) {
     if (!iso) return "—";
-    const match = String(iso).match(/T(\d{2}:\d{2}:\d{2})/);
-    return match ? match[1] : String(iso);
+    const at = new Date(iso);
+    // the server sends UTC; India's time is shown wherever the browser is
+    return Number.isNaN(at.getTime()) ? String(iso)
+      : at.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false });
   }
 
   function showToast(message, kind = "info") {
@@ -1118,6 +1121,7 @@
     state.afterId = 0;
     state.transactions = [];
     state.txById.clear();
+    state.unscored.clear();
     state.cases = [];
     state.newestCaseId = 0;
     state.newestShadowId = 0;
@@ -1183,9 +1187,18 @@
               state.freshTxIds.set(tx.id, exp);
               arrivedCount++;
             }
+            if (tx.type === "TRANSFER" && tx.status === "COMPLETED" && tx.riskScore == null) state.unscored.set(tx.id, 3);
+          } else if (state.unscored.has(tx.id)) {
+            // it was read in the moment between being saved and being scored
+            const left = state.unscored.get(tx.id) - 1;
+            if (tx.riskScore != null || left === 0) state.unscored.delete(tx.id);
+            else state.unscored.set(tx.id, left);
+            state.transactions[state.transactions.findIndex((t) => t.id === tx.id)] = tx;
           }
-          if (tx.id > state.afterId) state.afterId = tx.id;
         }
+        // read on from the first payment that still waits for its score
+        state.afterId = Math.min(state.transactions.reduce((max, t) => Math.max(max, t.id), 0),
+          ...[...state.unscored.keys()].map((id) => id - 1));
       }
       if (arrivedCount > 0) {
         markStreamActive(3200, `+${arrivedCount} LIVE`);
@@ -1926,8 +1939,8 @@
     if (d.transfers && d.transfers.length > 0) {
       sectionHeading(`Chronological Money Trail (${d.transfers.length} payments)`);
       drawTable(
-        ["Tx", "Time", "From", "To", "Type", "Amount", "Status", "Rule", "ML"],
-        [34, 44, 88, 88, 60, 64, 65.28, 40, 40],
+        ["Tx", "Time (IST)", "From", "To", "Type", "Amount", "Status", "Rule", "ML"],
+        [34, 52, 85, 85, 58, 64, 65.28, 40, 40],
         d.transfers.map((t) => [
           `#${t.id}`,
           formatTime(t.at),
@@ -1947,8 +1960,8 @@
     sectionHeading(d.kind === "summary" ? "Recent Activity Log" : "Related Activity Log");
     if (d.audit && d.audit.length > 0) {
       drawTable(
-        ["ID", "Time", "Who", "Action", "Detail"],
-        [36, 48, 66, 92, 281.28],
+        ["ID", "Time (IST)", "Who", "Action", "Detail"],
+        [36, 52, 66, 92, 277.28],
         d.audit.map((e) => [`#${e.id}`, formatTime(e.at), e.actor, e.action, e.detail]),
         ["l", "l", "l", "l", "l"],
       );
@@ -2421,7 +2434,7 @@
       const sec = makeEl("section", undefined, "dossier-section");
       sec.appendChild(makeEl("h4", `Chronological Money Trail (${d.transfers.length} payments)`));
       sec.appendChild(makeDossierTable(
-        ["Tx", "Time (UTC)", "From", "To", "Type", "Amount", "Status", "Rule", "ML"],
+        ["Tx", "Time (IST)", "From", "To", "Type", "Amount", "Status", "Rule", "ML"],
         d.transfers.map((t) => [
           `#${t.id}`,
           formatTime(t.at),
@@ -2442,7 +2455,7 @@
     auditSec.appendChild(makeEl("h4", d.kind === "summary" ? "Recent Activity Log" : "Related Activity Log"));
     if (d.audit && d.audit.length > 0) {
       auditSec.appendChild(makeDossierTable(
-        ["ID", "Time (UTC)", "Who", "Action", "Detail"],
+        ["ID", "Time (IST)", "Who", "Action", "Detail"],
         d.audit.map((e) => [`#${e.id}`, formatTime(e.at), e.actor, e.action, e.detail]),
       ));
     } else {
