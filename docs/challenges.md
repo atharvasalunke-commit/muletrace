@@ -23,3 +23,28 @@ Real bugs we hit: what broke, why, and how it was fixed.
 - **What broke:** with six banks, the made-up "moves between own banks" story could not be checked.
 - **Why:** each hop added ten minutes to 09:10, so the fifth one was written as 09:60.
 - **Fix:** hops are five minutes apart, and a test runs the story with six banks.
+
+## A new user saw another user's data (31 Dec)
+
+- **What broke:** someone who had just registered saw the cases from a file another user uploaded.
+- **Why:** only the page layout belonged to a user. Accounts, payments, cases, the mode and the log were
+  one shared set. The browser tab also kept the last user's results after logging out.
+- **Fix:** each registered user has their own block of account and case numbers, and every query stays
+  inside it. The login page clears the tab. `PrivateDataTest` checks that users cannot see, move,
+  release or reset each other's data.
+
+## A security check of our own site (31 Dec)
+
+- **What we found:** another website could send requests with a logged-in user's session, a copied login
+  token worked for 8 hours after logging out, requests had no size limit, sign-ups and usernames to
+  guess had no limit, and the graph library was loaded from another site without a check.
+- **Fix:** `RequestGuard`, `LoggedOutTokens`, `LoginLimiter` and `PagePolicy`, with one test for each hole
+  in `SecurityHolesTest`.
+- **Left open on purpose:** anyone can register as a security officer. That is only for the demo.
+
+## One upload froze everyone else's payments (31 Dec)
+
+- **What broke:** while one user loaded a file of 500 payments, another user's payment waited 18 seconds.
+- **Why:** the whole file was one task on the single worker thread.
+- **Fix:** each payment of a file is its own task, so others go in between. The longest wait we measured
+  is now 0.28 seconds. The case list also went from 236 database queries to 8.

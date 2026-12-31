@@ -43,7 +43,13 @@ Edit only the folders your human owns.
   random and nothing about them is saved; all data under them is made
   up, and the page says so. That check also flags a move of 80% or more (from 10000) to one's own
   account at another bank within 60 minutes. The main dashboard rule is unchanged.
-- Redis was added on 30 Dec for the live counters only. The rule always reads MySQL.
+- Since 31 Dec each registered user has their own data: a block of 10000 account and case numbers
+  (`Space.java`). The built-in `staff` and `security` share block 0. Every new query must stay inside
+  the user's space. Asked for by Atharva.
+- The pages have a strict Content-Security-Policy (`PagePolicy`). Restart after changing a script inside
+  an HTML page, never use `onclick="..."` in HTML, and keep the `integrity` value on the Cytoscape script.
+- Redis was added on 30 Dec for the live counters. Since 31 Dec it also limits wrong passwords
+  (asked for by Atharva). The rule always reads MySQL.
 
 ## Stack
 
@@ -53,7 +59,8 @@ The model service is Python on port 8000. The backend is on port 8080.
 
 ## Rules that are easy to get wrong
 
-- One worker thread handles all transfers. Commit a transfer before calling the model.
+- One worker thread handles all transfers. Commit a transfer before calling the model, which is
+  called in the background so that no payment waits for it. Never do long work in one worker task.
 - The rule decides: `fan_out_24h >= 4` and `out_in_ratio_24h >= 0.6` gives 0.90. Flag at 0.80
   or more. The model is called (500 ms timeout) and its score is only logged. This replaces the
   "backup rule" wording in the design. Never tell judges the model catches the scam.

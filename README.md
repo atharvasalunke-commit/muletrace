@@ -95,6 +95,7 @@ On Windows use `python` and `.venv/Scripts/` instead of `python3` and `.venv/bin
 | `Communications link failure` | MySQL is not running or still starting: `docker start muletrace-mysql`, wait, try again |
 | `Access denied for user 'muletrace'` | `DB_PASSWORD` is not the password MySQL was created with |
 | `Port 8080 was already in use` | The site is already running in another terminal: stop that one |
+| `Too many wrong passwords` | Wait 5 minutes, or run `docker exec muletrace-redis redis-cli del login:security` |
 | Cannot log in | Use the password from `application-local.properties`, then restart the site |
 
 ### Run the tests
@@ -122,12 +123,13 @@ To put the site online, see [`DEPLOY.md`](DEPLOY.md).
 6. A case report is written from the case data by a fixed template, not by AI.
 7. A security officer can mark an account as verified, such as an employer, so it is not
    flagged. An activity log records who did what. Both are at `/admin`, for security only.
-8. Redis keeps live 24-hour activity counts, shown at `/admin`. The rule does not read them.
+8. Redis blocks password guessing (5 wrong tries, then a 5 minute wait) and keeps live 24-hour
+   activity counts. The rule does not read it.
 
 An XGBoost model trained on a public IBM dataset is also called, but its score is only shown:
 it did not flag our scam pattern. See [`docs/challenges.md`](docs/challenges.md).
 
-At `/admin`, a security officer can also switch to **shadow mode** (alerts are logged and
+At `/admin`, a security officer can also switch to **shadow mode** (the dashboard shows what would be held, and
 nothing is held) or mark a case as a **false alarm**, which releases every account in it. A
 payment sent twice with the same `Idempotency-Key` header is paid once.
 
@@ -159,7 +161,8 @@ backend/scripts/employer-salaries.sh --verified   # the same, with the employer 
   not flagged.
 - An honest account that splits money the same way is flagged, and a person must release it.
 - Everything a suspect received in the last 24 hours is treated as scam money.
-- Anyone can register, even as a security officer, and everyone shares one dashboard. That is
+- Each registered user has their own private data; the built-in `staff` and `security` share one set.
+- Anyone can register, even as a security officer. That is
   for the demo only; a real bank would use its own staff login.
 - Following money between real banks would need them to share data.
 
