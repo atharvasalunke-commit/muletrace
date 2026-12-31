@@ -9,6 +9,8 @@ import com.muletrace.repository.AuditRepository;
 import com.muletrace.repository.SettingsRepository;
 import com.muletrace.service.AllowlistService;
 import com.muletrace.service.CounterService;
+import com.muletrace.service.Space;
+import com.muletrace.service.SpaceService;
 import com.muletrace.service.TransferWorker;
 import jakarta.validation.Valid;
 import java.security.Principal;
@@ -33,9 +35,12 @@ public class AdminController {
     private final TransferWorker worker;
     private final CounterService counters;
     private final SettingsRepository settings;
+    private final SpaceService spaces;
 
     public AdminController(AllowlistService allowlist, AuditRepository audit, TransferWorker worker,
-            CounterService counters, SettingsRepository settings) {
+            CounterService counters, SettingsRepository settings,
+            SpaceService spaces) {
+        this.spaces = spaces;
         this.settings = settings;
         this.counters = counters;
         this.allowlist = allowlist;
@@ -50,16 +55,17 @@ public class AdminController {
     }
 
     @GetMapping("/api/allowlist")
-    public List<AllowlistEntry> list() {
-        return allowlist.all();
+    public List<AllowlistEntry> list(Principal user) {
+        return allowlist.all(spaces.of(user));
     }
 
     @PostMapping("/api/allowlist")
     public List<AllowlistEntry> add(@Valid @RequestBody AllowlistRequest request, Principal user) {
         String by = user.getName();
+        Space space = spaces.of(user);
         return worker.run(() -> {
-            allowlist.add(request.accountId(), request.reason(), by);
-            return allowlist.all();
+            allowlist.add(space, request.accountId(), request.reason(), by);
+            return allowlist.all(space);
         });
     }
 
@@ -67,33 +73,34 @@ public class AdminController {
     public Map<String, String> remove(@PathVariable long accountId, Principal user) {
         String by = user.getName();
         return worker.run(() -> {
-            allowlist.remove(accountId, by);
+            allowlist.remove(spaces.of(user), accountId, by);
             return Map.of("status", "REMOVED");
         });
     }
 
     @GetMapping("/api/counters")
-    public Counters counters() {
-        return counters.read();
+    public Counters counters(Principal user) {
+        return counters.read(spaces.of(user));
     }
 
     @GetMapping("/api/mode")
-    public ModeSetting mode() {
-        return new ModeSetting(settings.mode());
+    public ModeSetting mode(Principal user) {
+        return new ModeSetting(settings.mode(spaces.of(user).start()));
     }
 
     @PutMapping("/api/mode")
     public ModeSetting setMode(@Valid @RequestBody ModeSetting request, Principal user) {
         String by = user.getName();
         return worker.run(() -> {
-            settings.setMode(request.mode());
-            audit.add(by, "MODE", "Mode set to " + request.mode());
+            long space = spaces.of(user).start();
+            settings.setMode(space, request.mode());
+            audit.add(space, by, "MODE", "Mode set to " + request.mode());
             return request;
         });
     }
 
     @GetMapping("/api/audit")
-    public List<AuditEntry> audit() {
-        return audit.latest();
+    public List<AuditEntry> audit(Principal user) {
+        return audit.latest(spaces.of(user).start());
     }
 }

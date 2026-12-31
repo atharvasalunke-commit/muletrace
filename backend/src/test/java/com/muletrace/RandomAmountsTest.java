@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.muletrace.service.Space;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
@@ -32,7 +33,7 @@ class RandomAmountsTest extends BackendTest {
     @Test
     void amountsChangeEveryRunButTheShareHeldDoesNot() throws Exception {
         BigDecimal[] first = runScam();
-        simulator.reset();
+        simulator.reset(Space.SHARED);
         BigDecimal[] second = runScam();
 
         assertThat(second[0]).isNotEqualByComparingTo(first[0]);

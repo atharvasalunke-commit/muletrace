@@ -273,6 +273,8 @@
   </aside>
 </div>
 <script>
+  // the next person to log in on this tab must not see the last one's results
+  sessionStorage.clear();
   const byId = id => document.getElementById(id);
   const form = byId('form'), message = byId('message'), submit = byId('submit');
 

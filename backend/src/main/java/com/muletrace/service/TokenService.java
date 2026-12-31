@@ -3,6 +3,7 @@ package com.muletrace.service;
 import com.muletrace.dto.UserResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -25,6 +26,7 @@ public class TokenService {
     public String issue(UserResponse user) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(user.username())
                 .claim("role", user.role().name())
                 .issuedAt(now)

@@ -42,14 +42,15 @@ public class ReportService {
 
     @Transactional
     public ReportResponse write(long caseId) {
+        Space space = Space.of(caseId);
         CaseResponse data = caseService.get(caseId); // answers 404 for an unknown case
         FraudCase fraudCase = cases.findById(caseId).orElseThrow();
-        Map<Long, String> names = accounts.findAll().stream()
+        Map<Long, String> names = accounts.findByIdBetween(space.start(), space.end()).stream()
                 .collect(Collectors.toMap(Account::getId, Account::getHolderName));
         String suspect = names.get(fraudCase.getSuspectAccountId());
 
         StringBuilder text = new StringBuilder();
-        text.append("Case #").append(caseId).append(" (").append(data.status()).append(")\n");
+        text.append("Case #").append(Space.number(caseId)).append(" (").append(data.status()).append(")\n");
         text.append("Flagged on ").append(fraudCase.getCreatedAt().atOffset(ZoneOffset.UTC)
                 .atZoneSameInstant(ZoneId.of("Asia/Kolkata")).format(IST)).append("\n\n");
         text.append("Why ").append(suspect).append(" was flagged\n");

@@ -20,8 +20,8 @@ class CounterServiceTest {
             CounterService counters =
                     new CounterService(new StringRedisTemplate(nothingThere), Mockito.mock(AccountRepository.class));
 
-            assertThatCode(counters::clear).doesNotThrowAnyException();
-            assertThat(counters.read().accounts()).isEmpty();
+            assertThatCode(() -> counters.clear(Space.SHARED)).doesNotThrowAnyException();
+            assertThat(counters.read(Space.SHARED).accounts()).isEmpty();
         } finally {
             nothingThere.destroy();
         }

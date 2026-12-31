@@ -61,7 +61,7 @@ class AnalysisApiTest extends BackendTest {
                 .query(Integer.class).single()).isEqualTo(1);
 
         mvc.perform(post("/api/simulator/reset")).andExpect(status().isOk());
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM accounts WHERE id >= 1000").query(Integer.class).single())
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM accounts WHERE id BETWEEN 1000 AND 9999").query(Integer.class).single())
                 .isZero();
     }
 

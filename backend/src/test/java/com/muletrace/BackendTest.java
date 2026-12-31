@@ -1,10 +1,12 @@
 package com.muletrace;
 
 import com.muletrace.service.SimulatorService;
+import com.muletrace.service.Space;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,8 +28,13 @@ public abstract class BackendTest {
     @Autowired
     protected SimulatorService simulator;
 
+    @Autowired
+    protected StringRedisTemplate redis;
+
     @BeforeEach
     void freshData() {
-        simulator.reset();
+        simulator.reset(Space.SHARED);
+        // wrong passwords in one test must not lock a user in the next
+        redis.delete(redis.keys("login:*"));
     }
 }

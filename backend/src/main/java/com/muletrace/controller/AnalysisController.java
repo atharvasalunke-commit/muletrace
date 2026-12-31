@@ -4,8 +4,10 @@ import com.muletrace.dto.AnalysisResponse;
 import com.muletrace.dto.AnalyzeRequest;
 import com.muletrace.dto.BankReport;
 import com.muletrace.service.AnalysisService;
+import com.muletrace.service.SpaceService;
 import com.muletrace.service.UploadService;
 import jakarta.validation.Valid;
+import java.security.Principal;
 import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -21,8 +23,11 @@ public class AnalysisController {
     private final AnalysisService analysis;
 
     private final UploadService uploads;
+    private final SpaceService spaces;
 
-    public AnalysisController(AnalysisService analysis, UploadService uploads) {
+    public AnalysisController(AnalysisService analysis, UploadService uploads,
+            SpaceService spaces) {
+        this.spaces = spaces;
         this.uploads = uploads;
         this.analysis = analysis;
     }
@@ -48,9 +53,9 @@ public class AnalysisController {
         return analysis.acrossBanks(request.csv());
     }
 
-    /** Replaces the dashboard's data with the file. */
+    /** Replaces the data on this user's dashboard with the file. */
     @PostMapping("/api/analyze/load")
-    public Map<String, Integer> load(@Valid @RequestBody AnalyzeRequest request) {
-        return Map.of("payments", uploads.load(request.csv()));
+    public Map<String, Integer> load(@Valid @RequestBody AnalyzeRequest request, Principal user) {
+        return Map.of("payments", uploads.load(request.csv(), spaces.of(user)));
     }
 }

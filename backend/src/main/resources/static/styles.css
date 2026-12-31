@@ -1873,3 +1873,8 @@ tr.tx-fresh-alert td:first-child::before {
 .case-detail .acct-chip { grid-row: span 2; align-self: center; }
 .case-detail .acct-cell .mono { font-size: 11px; line-height: 1.2; }
 @media (max-width: 1399px) { .case-detail .bordered-table .mini-bar { display: none; } }
+
+.verified-mark { color: var(--state-safe); margin-right: 6px; }
+.case-detail .acct-cell .badge { grid-column: 2; justify-self: start; }
+.case-detail .acct-cell:has(.badge) .acct-chip { grid-row: span 3; }
+.case-detail .mini-table th, .case-detail .mini-table td { padding-left: 7px; padding-right: 7px; }

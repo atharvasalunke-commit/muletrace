@@ -31,12 +31,14 @@ public class AllowlistRepository {
         return jdbc.sql("DELETE FROM allowlist WHERE account_id = ?").param(accountId).update() > 0;
     }
 
-    public List<AllowlistEntry> all() {
+    public List<AllowlistEntry> all(long start, long end) {
         return jdbc.sql("""
                         SELECT w.account_id, a.holder_name, w.reason, w.added_by, w.added_at
                         FROM allowlist w JOIN accounts a ON a.id = w.account_id
+                        WHERE w.account_id BETWEEN ? AND ?
                         ORDER BY w.account_id
                         """)
+                .params(start, end)
                 .query((rs, n) -> new AllowlistEntry(rs.getLong("account_id"), rs.getString("holder_name"),
                         rs.getString("reason"), rs.getString("added_by"),
                         rs.getObject("added_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)))

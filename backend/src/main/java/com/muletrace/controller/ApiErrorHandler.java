@@ -3,6 +3,7 @@ package com.muletrace.controller;
 import com.muletrace.service.BadRequestException;
 import com.muletrace.service.ConflictException;
 import com.muletrace.service.NotFoundException;
+import com.muletrace.service.TooManyTriesException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -43,6 +44,12 @@ public class ApiErrorHandler {
     @ExceptionHandler(ConflictException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public Map<String, String> conflict(ConflictException e) {
+        return Map.of("error", e.getMessage());
+    }
+
+    @ExceptionHandler(TooManyTriesException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    public Map<String, String> tooManyTries(TooManyTriesException e) {
         return Map.of("error", e.getMessage());
     }
 }

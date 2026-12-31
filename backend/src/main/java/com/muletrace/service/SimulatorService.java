@@ -7,11 +7,14 @@ import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +31,8 @@ public class SimulatorService {
     private static final long FIRST_NORMAL = 8;
     private static final int NORMAL_ACCOUNTS = 12;
     private static final int PAYEES = 3;
+    // about 25 minutes, so that traffic nobody is watching does not run for ever
+    private static final int MAX_NORMAL = 1000;
 
     private static final List<BigDecimal> SCALES =
             Stream.of("0.5", "0.75", "1.25", "1.5", "1.75", "2").map(BigDecimal::new).toList();
@@ -70,16 +75,21 @@ public class SimulatorService {
     private final CounterService counters;
     private final TransactionRepository transactions;
     private final long stepMillis;
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(8);
 
-    private ScheduledFuture<?> traffic;
-    private boolean scamRunning;
     private final boolean randomAmounts;
-    private BigDecimal lastScale = BigDecimal.ONE;
-    // goes up on every reset, so steps queued before the reset are dropped
-    private volatile int generation;
-    // when the data was last replaced, so that open dashboards know to start again
-    private volatile long resetAt = System.currentTimeMillis();
+    private final Map<Space, Run> runs = new ConcurrentHashMap<>();
+
+    /** What is playing in one space. Lock it before changing it. */
+    private static class Run {
+        private ScheduledFuture<?> traffic;
+        private boolean scamRunning;
+        private BigDecimal lastScale = BigDecimal.ONE;
+        // goes up on every reset, so steps queued before the reset are dropped
+        private volatile int generation;
+        // when the data was last replaced, so that open dashboards know to start again
+        private volatile long resetAt = System.currentTimeMillis();
+    }
 
     public SimulatorService(TransferWorker worker, TransferService transfers, SeedService seed,
             TransactionRepository transactions, @Value("${muletrace.simulator.step-delay}") Duration stepDelay,
@@ -94,79 +104,119 @@ public class SimulatorService {
         this.stepMillis = stepDelay.toMillis();
     }
 
-    public synchronized void start() {
-        if (traffic != null) {
-            return;
+    private Run run(Space space) {
+        return runs.computeIfAbsent(space, s -> new Run());
+    }
+
+    public void start(Space space) {
+        Run run = run(space);
+        synchronized (run) {
+            if (run.traffic != null) {
+                return;
+            }
+            int current = run.generation;
+            AtomicInteger sent = new AtomicInteger();
+            run.traffic = scheduler.scheduleWithFixedDelay(() -> {
+                if (sent.incrementAndGet() > MAX_NORMAL) {
+                    stopTraffic(run, current);
+                } else {
+                    step(in(space, randomTransfer()), run, current);
+                }
+            }, 0, Math.max(stepMillis, 100), TimeUnit.MILLISECONDS);
         }
-        int current = generation;
-        traffic = scheduler.scheduleWithFixedDelay(() -> step(randomTransfer(), current),
-                0, Math.max(stepMillis, 100), TimeUnit.MILLISECONDS);
+    }
+
+    private static void stopTraffic(Run run, int current) {
+        synchronized (run) {
+            if (run.generation == current && run.traffic != null) {
+                run.traffic.cancel(false);
+                run.traffic = null;
+            }
+        }
     }
 
     /** Each call plays the next scam, on its own accounts, so each one makes its own case. */
-    public synchronized void scam() {
-        if (scamRunning) {
-            throw new ConflictException("A scam is still running. Wait for it to finish.");
+    public void scam(Space space) {
+        Run run = run(space);
+        synchronized (run) {
+            if (run.scamRunning) {
+                throw new ConflictException("A scam is still running. Wait for it to finish.");
+            }
+            // every scam starts with its victim paying the suspect, so that payment shows it has run
+            Script next = SCAMS.stream()
+                    .filter(scam -> !transactions.existsByFromAccountIdAndToAccountId(
+                            space.id(scam.steps().getFirst().from()), space.id(scam.steps().getFirst().to())))
+                    .findFirst()
+                    .orElseThrow(() -> new ConflictException(
+                            "All " + SCAMS.size() + " scams have run. Reset first."));
+            run.scamRunning = true;
+            int current = run.generation;
+            BigDecimal scale = nextScale(run);
+            List<TransferRequest> steps = next.steps().stream()
+                    .map(s -> new TransferRequest(s.from(), s.to(), s.amount().multiply(scale), s.type()))
+                    .map(s -> in(space, s))
+                    .toList();
+            scheduler.execute(() -> runScam(steps, run, current));
         }
-        // every scam starts with its victim paying the suspect, so that payment shows it has run
-        Script next = SCAMS.stream()
-                .filter(scam -> !transactions.existsByFromAccountIdAndToAccountId(
-                        scam.steps().getFirst().from(), scam.steps().getFirst().to()))
-                .findFirst()
-                .orElseThrow(() -> new ConflictException(
-                        "All " + SCAMS.size() + " scams have run. Reset first."));
-        scamRunning = true;
-        int current = generation;
-        BigDecimal scale = nextScale();
-        List<TransferRequest> steps = next.steps().stream()
-                .map(s -> new TransferRequest(s.from(), s.to(), s.amount().multiply(scale), s.type()))
-                .toList();
-        scheduler.execute(() -> runScam(steps, current));
+    }
+
+    /** The same payment, between this space's own copies of the sample accounts. */
+    private static TransferRequest in(Space space, TransferRequest sample) {
+        return new TransferRequest(space.id(sample.from()), sample.to() == null ? null : space.id(sample.to()),
+                sample.amount(), sample.type());
     }
 
     /** Never the same as the run before, so the amounts on screen always change. */
-    private BigDecimal nextScale() {
+    private BigDecimal nextScale(Run run) {
         if (randomAmounts) {
-            List<BigDecimal> others = SCALES.stream().filter(s -> !s.equals(lastScale)).toList();
-            lastScale = others.get(ThreadLocalRandom.current().nextInt(others.size()));
+            List<BigDecimal> others = SCALES.stream().filter(s -> !s.equals(run.lastScale)).toList();
+            run.lastScale = others.get(ThreadLocalRandom.current().nextInt(others.size()));
         }
-        return lastScale;
+        return run.lastScale;
     }
 
-    public long resetAt() {
-        return resetAt;
+    /** Changes on every reset, so that work started before one knows to stop. */
+    int generation(Space space) {
+        return run(space).generation;
     }
 
-    public synchronized void reset() {
-        generation++;
-        if (traffic != null) {
-            traffic.cancel(false);
-            traffic = null;
+    public long resetAt(Space space) {
+        return run(space).resetAt;
+    }
+
+    public void reset(Space space) {
+        Run run = run(space);
+        synchronized (run) {
+            run.generation++;
+            if (run.traffic != null) {
+                run.traffic.cancel(false);
+                run.traffic = null;
+            }
+            worker.run(() -> {
+                seed.reset(space);
+                counters.clear(space);
+                return null;
+            });
+            run.scamRunning = false;
+            run.resetAt = System.currentTimeMillis();
         }
-        worker.run(() -> {
-            seed.reset();
-            counters.clear();
-            return null;
-        });
-        scamRunning = false;
-        resetAt = System.currentTimeMillis();
     }
 
-    private void runScam(List<TransferRequest> steps, int current) {
+    private void runScam(List<TransferRequest> steps, Run run, int current) {
         try {
-            play(steps, current);
+            play(steps, run, current);
         } finally {
-            synchronized (this) {
-                if (current == generation) {
-                    scamRunning = false;
+            synchronized (run) {
+                if (current == run.generation) {
+                    run.scamRunning = false;
                 }
             }
         }
     }
 
-    private void play(List<TransferRequest> script, int current) {
+    private void play(List<TransferRequest> script, Run run, int current) {
         for (TransferRequest request : script) {
-            step(request, current);
+            step(request, run, current);
             try {
                 Thread.sleep(stepMillis);
             } catch (InterruptedException e) {
@@ -176,9 +226,9 @@ public class SimulatorService {
         }
     }
 
-    private void step(TransferRequest request, int expected) {
+    private void step(TransferRequest request, Run run, int expected) {
         try {
-            worker.run(() -> expected == generation ? transfers.process(request) : null);
+            worker.run(() -> expected == run.generation ? transfers.process(request) : null);
         } catch (RuntimeException e) {
             // an exception here would silently stop the schedule
             log.error("Simulated transfer failed: {}", request, e);

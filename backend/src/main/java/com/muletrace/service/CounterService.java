@@ -1,17 +1,19 @@
 package com.muletrace.service;
 
 import com.muletrace.dto.Counters;
+import com.muletrace.entity.Account;
 import com.muletrace.entity.Transaction;
 import com.muletrace.repository.AccountRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -49,17 +51,27 @@ public class CounterService {
         }
     }
 
-    public Counters read() {
+    public Counters read(Space space) {
         double since = Instant.now().minus(WINDOW).toEpochMilli();
         try {
+            List<Account> all = accounts.findByIdBetween(space.start(), space.end());
+            // all the counts in one trip to Redis: 4 for each account, in this order
+            List<Object> counts = redis.executePipelined((RedisCallback<Object>) connection -> {
+                for (Account account : all) {
+                    for (String kind : List.of("out", "receivers", "in", "payers")) {
+                        connection.zSetCommands().zCount(
+                                key(kind, account.getId()).getBytes(StandardCharsets.UTF_8), since, Double.MAX_VALUE);
+                    }
+                }
+                return null;
+            });
             List<Counters.Account> rows = new ArrayList<>();
-            for (var account : accounts.findAll()) {
-                long id = account.getId();
-                long out = count("out", id, since);
-                long in = count("in", id, since);
+            for (int i = 0; i < all.size(); i++) {
+                long out = (Long) counts.get(4 * i);
+                long in = (Long) counts.get(4 * i + 2);
                 if (out + in > 0) {
-                    rows.add(new Counters.Account(id, account.getHolderName(), out,
-                            count("receivers", id, since), in, count("payers", id, since)));
+                    rows.add(new Counters.Account(all.get(i).getId(), all.get(i).getHolderName(), out,
+                            (Long) counts.get(4 * i + 1), in, (Long) counts.get(4 * i + 3)));
                 }
             }
             return new Counters("UP", rows);
@@ -68,9 +80,11 @@ public class CounterService {
         }
     }
 
-    public void clear() {
+    public void clear(Space space) {
         try {
-            Set<String> keys = redis.keys(PREFIX + "*");
+            List<String> keys = redis.keys(PREFIX + "*").stream()
+                    .filter(k -> space.contains(Long.parseLong(k.substring(k.lastIndexOf(':') + 1))))
+                    .toList();
             if (!keys.isEmpty()) {
                 redis.delete(keys);
             }
@@ -86,10 +100,5 @@ public class CounterService {
     private void add(String key, String member, long at) {
         redis.opsForZSet().add(key, member, at);
         redis.expire(key, WINDOW.plusHours(1));
-    }
-
-    private long count(String kind, long account, double since) {
-        Long n = redis.opsForZSet().count(key(kind, account), since, Double.MAX_VALUE);
-        return n == null ? 0 : n;
     }
 }

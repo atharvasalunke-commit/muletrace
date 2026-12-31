@@ -8,6 +8,9 @@ import com.muletrace.repository.TransactionRepository;
 import com.muletrace.service.CounterService;
 import com.muletrace.service.ModelClient;
 import com.muletrace.service.SimulatorService;
+import com.muletrace.service.Space;
+import com.muletrace.service.SpaceService;
+import java.security.Principal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,10 +25,13 @@ public class StatusController {
     private final ModelClient model;
     private final ModelScoreRepository scores;
     private final SimulatorService simulator;
+    private final SpaceService spaces;
 
     public StatusController(AccountRepository accounts, TransactionRepository transactions,
             FraudCaseRepository cases, CounterService counters, ModelClient model, ModelScoreRepository scores,
-            SimulatorService simulator) {
+            SimulatorService simulator,
+            SpaceService spaces) {
+        this.spaces = spaces;
         this.simulator = simulator;
         this.accounts = accounts;
         this.transactions = transactions;
@@ -36,11 +42,14 @@ public class StatusController {
     }
 
     @GetMapping("/api/status")
-    public SystemStatus status() {
+    public SystemStatus status(Principal user) {
+        Space space = spaces.of(user);
         return new SystemStatus(
-                simulator.resetAt(),
-                new SystemStatus.Database(accounts.count(), transactions.count(), cases.count()),
-                counters.read(),
-                new SystemStatus.Model(model.isUp(), scores.latest()));
+                simulator.resetAt(space),
+                new SystemStatus.Database(accounts.countByIdBetween(space.start(), space.end()),
+                        transactions.countByFromAccountIdBetween(space.start(), space.end()),
+                        cases.countByIdBetween(space.start(), space.end())),
+                counters.read(space),
+                new SystemStatus.Model(model.isUp(), scores.latest(space.start(), space.end())));
     }
 }

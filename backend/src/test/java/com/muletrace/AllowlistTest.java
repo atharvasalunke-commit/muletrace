@@ -65,6 +65,24 @@ class AllowlistTest extends BackendTest {
     }
 
     @Test
+    void verifyingASuspectClosesItsCaseAndFreesTheMoney() throws Exception {
+        pay(1, 2, 50000);
+        for (long mule = 3; mule <= 6; mule++) {
+            pay(2, mule, 8000);
+        }
+        verify(4); // a mule: scam money it received stays held
+        mvc.perform(get("/api/cases")).andExpect(jsonPath("$[0].status").value("OPEN"))
+                .andExpect(jsonPath("$[0].heldAmount").value(50000.0));
+
+        verify(2); // the suspect
+        mvc.perform(get("/api/cases")).andExpect(jsonPath("$[0].status").value("CLOSED"));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM accounts WHERE held_amount > 0 OR status = 'FROZEN'")
+                .query(Integer.class).single()).isZero();
+        pay(2, 7, 1000);
+        assertThat(cases()).isEqualTo(1);
+    }
+
+    @Test
     void removingItMakesTheRuleApplyAgain() throws Exception {
         verify(20);
         mvc.perform(delete("/api/allowlist/20")).andExpect(status().isOk());

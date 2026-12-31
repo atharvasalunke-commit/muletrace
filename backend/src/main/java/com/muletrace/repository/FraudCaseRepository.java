@@ -11,7 +11,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface FraudCaseRepository extends JpaRepository<FraudCase, Long> {
 
-    List<FraudCase> findAllByOrderByIdDesc();
+    List<FraudCase> findByIdBetweenOrderByIdDesc(long start, long end);
+
+    long countByIdBetween(long start, long end);
+
+    /** The last case number used in a space, or its start if there is none. */
+    @Query("select coalesce(max(c.id), :start) from FraudCase c where c.id between :start and :end")
+    long lastId(@Param("start") long start, @Param("end") long end);
 
     List<FraudCase> findBySuspectAccountIdAndStatus(Long suspectAccountId, CaseStatus status);
 

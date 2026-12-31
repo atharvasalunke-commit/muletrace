@@ -24,6 +24,16 @@ public class DashboardRepository {
         setWidgets(username, widgets);
     }
 
+    /** One number per user, never reused. It also decides where their data is. */
+    public long id(String username) {
+        return jdbc.sql("SELECT id FROM dashboards WHERE username = ?").param(username)
+                .query(Long.class).single();
+    }
+
+    public List<String> usernames() {
+        return jdbc.sql("SELECT username FROM dashboards").query(String.class).list();
+    }
+
     public String title(String username) {
         return jdbc.sql("SELECT title FROM dashboards WHERE username = ?").param(username)
                 .query(String.class).single();
@@ -44,8 +54,7 @@ public class DashboardRepository {
     }
 
     public void setWidgets(String username, List<Widget> widgets) {
-        long id = jdbc.sql("SELECT id FROM dashboards WHERE username = ?").param(username)
-                .query(Long.class).single();
+        long id = id(username);
         jdbc.sql("DELETE FROM dashboard_widgets WHERE dashboard_id = ?").param(id).update();
         for (int i = 0; i < widgets.size(); i++) {
             jdbc.sql("INSERT INTO dashboard_widgets (dashboard_id, widget, position) VALUES (?, ?, ?)")

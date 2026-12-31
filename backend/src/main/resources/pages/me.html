@@ -200,7 +200,7 @@
 <main>
   <section class="hero">
     <div>
-      <span class="eyebrow">ONLY YOU SEE THIS PAGE LAYOUT</span>
+      <span class="eyebrow" id="privacy">ONLY YOU SEE THIS DATA</span>
       <h1 id="title">My dashboard</h1>
       <div class="who-row">
         <span class="badge badge-role" id="role-badge">USER</span>
@@ -309,7 +309,7 @@
       return {
         meta: open.length + ' open',
         node: buildTable(['Case', 'Suspect', 'Status', 'Held'],
-          open.map(c => ['#' + c.id, c.suspectName + ' · A/C ' + c.suspectAccountId, element('span', 'OPEN', 'badge badge-open'), rupees(c.heldAmount)]))
+          open.map(c => ['#' + c.id % 10000, c.suspectName + ' · A/C ' + c.suspectAccountId, element('span', 'OPEN', 'badge badge-open'), rupees(c.heldAmount)]))
       };
     }
     if (widget === 'LIVE_ACTIVITY') {
@@ -317,8 +317,8 @@
       const active = live.accounts.filter(a => a.transfersOut > 0 || a.transfersIn > 0);
       return {
         meta: 'Redis: ' + live.redis,
-        node: buildTable(['Account', 'Out', 'Receivers', 'In'],
-          active.map(a => [a.name + ' · A/C ' + a.accountId, String(a.transfersOut), String(a.receivers), String(a.transfersIn)]))
+        node: buildTable(['Account ID', 'Account', 'Out', 'Receivers', 'In'],
+          active.map(a => [String(a.accountId), a.name, String(a.transfersOut), String(a.receivers), String(a.transfersIn)]))
       };
     }
     let log = (await call('/api/audit')).filter(e => e.actor === mine.username);
@@ -337,6 +337,11 @@
       if (wantsSummary) {
         const cases = await call('/api/cases');
         summaryHost.replaceChildren(buildSummaryStrip(cases));
+        const alerts = await call('/api/shadow');
+        if (alerts.length) {
+          summaryHost.append(element('p', 'Shadow mode: ' + rupees(alerts.reduce((sum, a) => sum + a.wouldHold, 0))
+            + ' would have been held (' + alerts.map(a => a.suspectName).join(', ') + '). Nothing is really held.', 'eyebrow'));
+        }
       } else {
         summaryHost.replaceChildren();
       }
@@ -360,6 +365,9 @@
   function show(dashboard) {
     mine = dashboard;
     byId('title').textContent = mine.title;
+    if (['staff', 'security'].includes(mine.username)) {
+      byId('privacy').textContent = 'STAFF AND SECURITY SHARE THIS DEMO DATA';
+    }
     byId('role-badge').textContent = mine.role;
     byId('who').textContent = 'Signed in as ' + mine.username + ' · ' + (mine.role === 'SECURITY'
       ? 'You can release money, close false alarms, change the mode and verify accounts'
@@ -396,7 +404,7 @@
   };
 
   call('/api/me/dashboard').then(show);
-  setInterval(() => mine && refresh(), 3000);
+  setInterval(() => mine && !document.hidden && refresh(), 3000);
 </script>
 <script src="/nav.js"></script>
 </body>

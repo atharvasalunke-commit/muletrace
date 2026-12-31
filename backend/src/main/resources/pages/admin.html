@@ -249,7 +249,7 @@
     </div>
     <div class="panel-scroll">
       <table>
-        <thead><tr><th>Account</th><th>Payments out</th><th>Receivers</th><th>Payments in</th><th>Payers</th></tr></thead>
+        <thead><tr><th>Account ID</th><th>Account</th><th>Payments out</th><th>Receivers</th><th>Payments in</th><th>Payers</th></tr></thead>
         <tbody id="counters"></tbody>
       </table>
     </div>
@@ -325,6 +325,8 @@
     }
   }
 
+  let openSuspects = new Map();
+
   async function load() {
     try {
       const [accounts, log, live, setting, cases] = await Promise.all([
@@ -336,6 +338,7 @@
       byId('allow-count').textContent = accounts.length + ' verified';
       byId('audit-count').textContent = log.length + ' event(s)';
 
+      openSuspects = new Map(cases.filter(c => c.status === 'OPEN').map(c => [c.suspectAccountId, c.suspectName]));
       byId('cases').replaceChildren(...cases.map(c => {
         let action = '';
         if (c.status === 'OPEN') {
@@ -343,18 +346,18 @@
           action.className = 'btn-danger-outline';
           action.textContent = 'False alarm: release all';
           action.onclick = () => {
-            if (confirm('Release every account in case ' + c.id + '?')) {
+            if (confirm('Release every account in case ' + c.id % 10000 + '?')) {
               change('/api/cases/' + c.id + '/dismiss', { method: 'POST' });
             }
           };
         }
-        return row(['#' + c.id, c.suspectName + ' · A/C ' + c.suspectAccountId, badge(c.status, c.status === 'OPEN' ? 'badge-open' : 'badge-closed'),
+        return row(['#' + c.id % 10000, c.suspectName + ' · A/C ' + c.suspectAccountId, badge(c.status, c.status === 'OPEN' ? 'badge-open' : 'badge-closed'),
           '\u20B9' + c.heldAmount.toLocaleString('en-IN'), action]);
       }));
       byId('redis').textContent = live.redis;
       const maxOut = Math.max(1, ...live.accounts.map(c => c.transfersOut || 0));
       byId('counters').replaceChildren(...live.accounts.map(c =>
-        row([c.name + ' · A/C ' + c.accountId, barCell(c.transfersOut, maxOut, c.receivers >= 4), String(c.receivers), String(c.transfersIn), String(c.payers)])));
+        row([String(c.accountId), c.name, barCell(c.transfersOut, maxOut, c.receivers >= 4), String(c.receivers), String(c.transfersIn), String(c.payers)])));
       byId('allowlist').replaceChildren(...accounts.map(a => {
         const button = document.createElement('button');
         button.className = 'btn-danger-outline';
@@ -380,6 +383,8 @@
 
   byId('add').onsubmit = event => {
     event.preventDefault();
+    const suspect = openSuspects.get(Number(byId('account').value));
+    if (suspect && !confirm(suspect + ' is the suspect in an open case. Verifying closes that case and releases all the money held in it. Continue?')) return;
     change('/api/allowlist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -388,7 +393,7 @@
   };
 
   load();
-  setInterval(load, 3000);
+  setInterval(() => document.hidden || load(), 3000);
 </script>
 </body>
 </html>

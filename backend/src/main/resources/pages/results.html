@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" integrity="sha384-H3uzGzTfGHUAumB8+s4GEdfFwzAceN9wCCndN8AXubWKFIPuBSWKKtWDx7RhSf/z" crossorigin="anonymous"></script>
 <style id="look">
   :root {
     --bg: #FAF7F2;
@@ -197,7 +197,7 @@
       <span id="buttons" class="btn-row" hidden><button id="load" class="btn-amber" type="button">Show on live dashboard</button>
         <button id="savePage" type="button">Download as HTML</button>
         <button id="saveResult" class="btn-secondary" type="button">Download as CSV</button></span>
-      <button class="btn-secondary" type="button" onclick="location.href='/upload'">← Upload another file</button>
+      <button class="btn-secondary" type="button" id="again">← Upload another file</button>
     </div>
   </section>
   <p id="onlyHere" class="hint" hidden>This file has a mule moving money between their own banks. The live dashboard shows one account per person, so these results are shown here only.</p>
@@ -224,6 +224,7 @@
 </main>
 <script>
   const byId = id => document.getElementById(id);
+  byId('again').onclick = () => { location.href = '/upload'; };
 
   // textContent only: names come from the uploaded file
   function element(tag, text, cls) {

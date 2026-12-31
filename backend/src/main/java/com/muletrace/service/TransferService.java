@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -52,11 +53,16 @@ public class TransferService {
         this.transactions = transactions;
     }
 
-    /** @param key optional; the same key never pays twice */
-    public TransactionResponse transfer(TransferRequest request, String key) {
-        if (key != null && key.length() > 100) {
+    /** @param givenKey optional; the same key never pays twice */
+    public TransactionResponse transfer(TransferRequest request, String givenKey, Space space) {
+        if (givenKey != null && givenKey.length() > 100) {
             throw new BadRequestException("Idempotency-Key is longer than 100 characters");
         }
+        checkOwn(request.from(), space);
+        if (request.to() != null) {
+            checkOwn(request.to(), space);
+        }
+        String key = givenKey == null ? null : space.start() + ":" + givenKey;
         return worker.run(() -> {
             if (key == null) {
                 return process(request);
@@ -65,6 +71,12 @@ public class TransferService {
                     .map(id -> repeat(id, request))
                     .orElseGet(() -> process(request, key));
         });
+    }
+
+    private static void checkOwn(long accountId, Space space) {
+        if (!space.contains(accountId)) {
+            throw new BadRequestException("Unknown account: " + accountId);
+        }
     }
 
     private TransactionResponse repeat(long id, TransferRequest request) {
@@ -76,7 +88,7 @@ public class TransferService {
         if (!same) {
             throw new ConflictException("This Idempotency-Key was used for a different transfer");
         }
-        return toResponse(first, names());
+        return toResponse(first, names(first));
     }
 
     /** Only call this on the worker thread. */
@@ -85,6 +97,7 @@ public class TransferService {
     }
 
     private TransactionResponse process(TransferRequest request, String key) {
+        Space space = Space.of(request.from());
         // committed here, before the slow model call
         Transaction tx = ledger.record(request, key);
         if (tx.getStatus() == TransactionStatus.COMPLETED && tx.getType() == TransactionType.TRANSFER) {
@@ -94,30 +107,42 @@ public class TransferService {
             tx = transactions.save(tx);
             if (risk.flagged()) {
                 if (allowlist.contains(tx.getFromAccountId())) {
-                    audit.add("system", "ALLOWLIST_SKIP",
+                    audit.add(space.start(), "system", "ALLOWLIST_SKIP",
                             "Transaction " + tx.getId() + " not flagged: the sender is verified");
-                } else if (settings.mode() == Mode.SHADOW) {
+                } else if (settings.mode(space.start()) == Mode.SHADOW) {
                     Tracer.Trace would = cases.preview(tx, risk);
-                    audit.add("system", "SHADOW_ALERT", "Transaction " + tx.getId() + ": would freeze account "
-                            + tx.getFromAccountId() + " and hold " + would.held().toPlainString());
+                    audit.add(space.start(), "system", "SHADOW_ALERT", "Transaction " + tx.getId()
+                            + ": would freeze account " + tx.getFromAccountId() + " and hold " + would.held().toPlainString());
                 } else {
                     cases.flag(tx, risk);
                 }
             }
             cases.moneyArrived(tx.getToAccountId());
         }
-        return toResponse(tx, names());
+        return toResponse(tx, names(tx));
     }
 
-    public List<TransactionResponse> after(long afterId) {
-        Map<Long, String> names = names();
-        return transactions.findTop500ByIdGreaterThanOrderByIdAsc(afterId).stream()
+    public List<TransactionResponse> after(long afterId, Space space) {
+        List<Transaction> found = transactions.findTop500ByIdGreaterThanAndFromAccountIdBetweenOrderByIdAsc(
+                afterId, space.start(), space.end());
+        if (found.isEmpty()) {
+            return List.of(); // most polls
+        }
+        Map<Long, String> names = names(space);
+        return found.stream()
                 .map(tx -> toResponse(tx, names))
                 .toList();
     }
 
-    private Map<Long, String> names() {
-        return accounts.findAll().stream().collect(Collectors.toMap(Account::getId, Account::getHolderName));
+    private Map<Long, String> names(Transaction tx) {
+        return accounts.findAllById(Stream.of(tx.getFromAccountId(), tx.getToAccountId())
+                        .filter(Objects::nonNull).toList()).stream()
+                .collect(Collectors.toMap(Account::getId, Account::getHolderName));
+    }
+
+    private Map<Long, String> names(Space space) {
+        return accounts.findByIdBetween(space.start(), space.end()).stream()
+                .collect(Collectors.toMap(Account::getId, Account::getHolderName));
     }
 
     private static TransactionResponse toResponse(Transaction tx, Map<Long, String> names) {

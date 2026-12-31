@@ -1,6 +1,7 @@
 package com.muletrace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,6 +70,39 @@ class ControlsTest extends BackendTest {
         assertThat(count("SELECT COUNT(*) FROM accounts WHERE held_amount > 0 OR status = 'FROZEN'")).isZero();
         assertThat(jdbc.sql("SELECT detail FROM audit_log WHERE action = 'SHADOW_ALERT' ORDER BY id DESC LIMIT 1")
                 .query(String.class).single()).contains("would freeze account 2 and hold 42000");
+    }
+
+    @Test
+    void shadowModeShowsWhatWouldBeHeld() throws Exception {
+        mvc.perform(get("/api/shadow")).andExpect(jsonPath("$.length()").value(0));
+        setMode("SHADOW");
+        splitToFourMules();
+        pay(2, 7, 8000, null).andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        mvc.perform(get("/api/shadow"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].suspectName").value("C"))
+                .andExpect(jsonPath("$[0].sourceAmount").value(50000.0))
+                .andExpect(jsonPath("$[0].wouldHold").value(50000.0))
+                .andExpect(jsonPath("$[0].sentAfterAlert").value(8000.0))
+                .andExpect(jsonPath("$[0].reasons.length()").value(2))
+                .andExpect(jsonPath("$[0].accounts[0].role").value("VICTIM"))
+                .andExpect(jsonPath("$[0].accounts[0].wouldHold").value(0))
+                .andExpect(jsonPath("$[0].accounts[1].name").value("C"))
+                .andExpect(jsonPath("$[0].accounts[1].wouldHold").value(18000.0));
+        assertThat(count("SELECT COUNT(*) FROM accounts WHERE held_amount > 0 OR status = 'FROZEN'")).isZero();
+
+        // once Auto hold opens the real case, the alert is not shown twice
+        setMode("AUTO_HOLD");
+        pay(2, 8, 1000, null);
+        mvc.perform(get("/api/cases")).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/shadow")).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void aCaseFromAutoHoldIsNotAShadowAlert() throws Exception {
+        splitToFourMules();
+        mvc.perform(get("/api/shadow")).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

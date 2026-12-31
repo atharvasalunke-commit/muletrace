@@ -4,7 +4,12 @@ import com.muletrace.dto.Features;
 import com.muletrace.dto.ScoreRequest;
 import com.muletrace.repository.FeatureRepository;
 import com.muletrace.repository.ModelScoreRepository;
+import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,6 +28,11 @@ public class RiskService {
 
     private final ModelScoreRepository scores;
 
+    // if the model cannot keep up, the newest scores are skipped rather than filling the memory
+    private final ExecutorService modelCalls = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(1000), r -> new Thread(r, "model-calls"),
+            new ThreadPoolExecutor.DiscardPolicy());
+
     public RiskService(FeatureRepository features, ModelClient model, ModelScoreRepository scores) {
         this.scores = scores;
         this.features = features;
@@ -32,12 +42,28 @@ public class RiskService {
     public Risk assess(long transactionId) {
         Features f = features.compute(transactionId);
         Risk risk = rule(f);
-        model.score(new ScoreRequest(transactionId, f)).ifPresent(m -> {
-            log.info("Transaction {}: rule {}, model {} ({})",
-                    transactionId, risk.score(), m.riskScore(), m.modelVersion());
-            scores.save(transactionId, m.riskScore(), m.modelVersion());
-        });
+        askModel(transactionId, f, risk);
         return risk;
+    }
+
+    /** In the background: the score is only shown, so no payment has to wait for it. */
+    private void askModel(long transactionId, Features f, Risk risk) {
+        modelCalls.execute(() -> {
+            try {
+                model.score(new ScoreRequest(transactionId, f)).ifPresent(m -> {
+                    log.info("Transaction {}: rule {}, model {} ({})",
+                            transactionId, risk.score(), m.riskScore(), m.modelVersion());
+                    scores.save(transactionId, m.riskScore(), m.modelVersion());
+                });
+            } catch (RuntimeException e) {
+                log.warn("The model score of transaction {} was not saved", transactionId, e);
+            }
+        });
+    }
+
+    @PreDestroy
+    void stop() {
+        modelCalls.shutdownNow();
     }
 
     static Risk rule(Features f) {

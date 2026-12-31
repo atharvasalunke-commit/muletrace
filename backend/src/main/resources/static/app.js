@@ -13,7 +13,7 @@
     SHADOW: {
       prefix: "SHADOW",
       pill: "ONLY WATCHING",
-      hint: "Only records what would be held. Nothing is frozen.",
+      hint: "Shows what would be held. Nothing is frozen, so scam money can still leave.",
     },
     AUTO_HOLD: {
       prefix: "AUTO HOLD",
@@ -30,6 +30,7 @@
     modelScores: {},
     cases: [],
     newestCaseId: 0,
+    newestShadowId: 0,
     selectedCaseId: null,
     selectedCase: null,
     viewMode: "all", // "all" | "case"
@@ -264,6 +265,7 @@
             "height": 60,
           },
         },
+        { selector: 'node[role="VERIFIED"]', style: { "background-color": "#ECFDF3", "border-color": "#067647", "border-width": 2.5, "color": "#054F31", "width": 74, "height": 74 } },
         { selector: 'node[role="VICTIM"]', style: { "background-color": "#FFFFFF", "border-color": "#575049", "border-width": 2.5, "width": 68, "height": 68 } },
         { selector: 'node[role="SUSPECT_RELEASED"]', style: { "background-color": "#ECFDF3", "border-color": "#067647", "border-width": 2.5, "color": "#054F31", "width": 78, "height": 78 } },
         { selector: 'node[role="SUSPECT"]', style: { "background-color": "#FEF2F2", "border-color": "#B42318", "border-width": 3, "color": "#7A1912", "width": 84, "height": 84 } },
@@ -321,7 +323,7 @@
   function buildNodeRole(accInfo, isBlockedTarget = false) {
     if (accInfo) {
       if (accInfo.role === "VICTIM") return "VICTIM";
-      if (accInfo.role === "SUSPECT") return accInfo.status === "FROZEN" ? "SUSPECT" : "SUSPECT_RELEASED";
+      if (accInfo.role === "SUSPECT") return isFrozen(accInfo) ? "SUSPECT" : "SUSPECT_RELEASED";
       if (accInfo.role === "MULE") return Number(accInfo.heldAmount) > 0 ? "MULE_HELD" : "MULE_CLEAR";
     }
     return isBlockedTarget ? "BLOCKED_TARGET" : "NORMAL";
@@ -359,13 +361,16 @@
       }
       const info = caseAccMap.get(key);
       const displayName = (info && info.name) || rawName || `#${key}`;
-      const role = buildNodeRole(info, isBlockedTarget);
-      let label = displayName;
+      const verified = isVerified(key);
+      let role = buildNodeRole(info, isBlockedTarget);
+      if (verified && role === "NORMAL") role = "VERIFIED";
+      let label = (verified ? "✓ " : "") + displayName;
+      if (role === "VERIFIED") label += "\nVERIFIED";
       if (info && info.role === "VICTIM") label += "\nACTIVE";
       else if (info && info.role === "SUSPECT") {
-        label += info.status === "FROZEN" ? `\nFROZEN\n${formatINR(info.heldAmount)}` : "\nACTIVE\nReleased";
+        label += isFrozen(info) ? `\n${info.status}\n${formatINR(info.heldAmount)}` : "\nACTIVE\nReleased";
       } else if (info && info.role === "MULE") {
-        label += Number(info.heldAmount) > 0 ? `\nHeld ${formatINR(info.heldAmount)}` : "\n₹0 held";
+        label += Number(info.heldAmount) > 0 ? `\n${caseDetail.shadow ? "Would hold" : "Held"} ${formatINR(info.heldAmount)}` : "\n₹0 held";
       }
       nodesMap.set(key, { data: { id: key, label, role } });
     };
@@ -431,7 +436,7 @@
     el("graph-empty").classList.toggle("hidden", totalElements > 0);
     renderSource();
     el("graph-sub").textContent = useCaseOnly
-      ? `Case #${caseDetail.id} trail · ${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`
+      ? `${caseName(caseDetail)} trail · ${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`
       : totalElements === 0
         ? "No payments yet"
         : `${nodesMap.size} accounts · ${completedCount} completed · ${blockedCount} blocked`;
@@ -510,6 +515,18 @@
     node.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1)}%`;
   }
 
+  function isVerified(accountId) {
+    return state.allowlist.some((a) => a.accountId === Number(accountId));
+  }
+
+  function verifiedBadge() {
+    const badge = document.createElement("span");
+    badge.className = "badge badge-active";
+    badge.textContent = "✓ Verified";
+    badge.style.whiteSpace = "nowrap";
+    return badge;
+  }
+
   function makeAcctChip(label, cls = "", accountId = null) {
     const wrap = document.createElement("span");
     wrap.className = "acct-cell";
@@ -527,6 +544,7 @@
       num.style.whiteSpace = "nowrap";
       num.textContent = `A/C ${accountId}`;
       wrap.appendChild(num);
+      if (isVerified(accountId)) wrap.appendChild(verifiedBadge());
     }
     return wrap;
   }
@@ -542,7 +560,11 @@
   }
 
   function renderKpis() {
-    const casesStr = String(state.cases.length);
+    const shadow = Boolean(state.selectedCase && state.selectedCase.shadow);
+    const casesStr = String(state.cases.filter((x) => Boolean(x.shadow) === shadow).length);
+    const label = (id, text) => { el(id).closest("article").querySelector(".kpi-label").textContent = text; };
+    label("kpi-held", shadow ? "Would be held (shadow mode)" : "Money held (saved)");
+    label("kpi-cases", shadow ? "Shadow alerts" : "Cases");
     el("kpi-cases").textContent = casesStr;
     tickKpi("kpi-cases", casesStr, "cases");
     const c = state.selectedCase;
@@ -580,9 +602,11 @@
     const heldStr = formatINR(held);
     const lostStr = formatINR(lost);
     el("kpi-source").textContent = srcStr;
-    el("kpi-source-sub").textContent = `Case #${c.id} · ${c.status}`;
+    el("kpi-source-sub").textContent = `${caseName(c)} · ${c.status}`;
     el("kpi-held").textContent = heldStr;
-    el("kpi-held-sub").textContent = `${pct}% protected · own funds stay usable`;
+    el("kpi-held-sub").textContent = shadow
+      ? `Nothing is really held.${c.sentAfterAlert > 0 ? ` ${formatINR(c.sentAfterAlert)} more left after the alert` : ""}`
+      : `${pct}% protected · own funds stay usable`;
     el("kpi-withdrawn").textContent = lostStr;
     tickKpi("kpi-source", srcStr, "source");
     tickKpi("kpi-held", heldStr, "held");
@@ -614,7 +638,9 @@
     if (state.cases.length === 0) {
       const p = document.createElement("p");
       p.className = "muted-empty";
-      p.textContent = "No cases yet.";
+      p.textContent = state.rolloutMode === "SHADOW"
+        ? "Nothing flagged yet. Shadow mode will show here what it would hold."
+        : "No cases yet.";
       list.appendChild(p);
       return;
     }
@@ -632,14 +658,14 @@
       const left = document.createElement("div");
       const title = document.createElement("div");
       title.className = "case-item-title";
-      title.textContent = `Case #${c.id}: ${c.suspectName || `Account #${c.suspectAccountId}`}`;
+      title.textContent = `${caseName(c)}: ${c.suspectName || `Account #${c.suspectAccountId}`}`;
       const meta = document.createElement("div");
       meta.className = "case-item-meta";
       meta.textContent = `${c.status} · Score ${Number(c.riskScore).toFixed(2)} · Lost ${formatINR(c.withdrawnAmount)}`;
       left.append(title, meta);
       const amt = document.createElement("div");
       amt.className = "case-item-amt";
-      amt.textContent = `${formatINR(c.heldAmount)} held`;
+      amt.textContent = c.shadow ? `would hold ${formatINR(c.heldAmount)}` : `${formatINR(c.heldAmount)} held`;
       btn.append(left, amt);
       list.appendChild(btn);
     }
@@ -654,10 +680,13 @@
     }
     panel.classList.remove("hidden");
 
-    el("case-title").textContent = `Case #${c.id}`;
+    el("case-title").textContent = caseName(c);
+    el("th-held").textContent = c.shadow ? "Would hold" : "Held";
+    // a shadow alert is not a saved case, so there is nothing to release or write a report on
+    document.querySelector("#case-detail .report-footer").classList.toggle("hidden", Boolean(c.shadow));
     const badge = el("case-status-badge");
     badge.textContent = c.status;
-    badge.className = "badge " + (c.status === "CLOSED" ? "badge-closed" : "badge-open");
+    badge.className = "badge " + (c.shadow ? "badge-shadow_alert" : c.status === "CLOSED" ? "badge-closed" : "badge-open");
     el("btn-dismiss").classList.toggle("hidden", c.status !== "OPEN");
 
     const consEl = el("case-conservation");
@@ -666,7 +695,7 @@
       consEl.textContent = `scam ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)} + released ${formatINR(releasedAmt)}`;
       consEl.className = "conservation mono released";
     } else {
-      consEl.textContent = `scam ${formatINR(c.sourceAmount)} = held ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
+      consEl.textContent = `scam ${formatINR(c.sourceAmount)} = ${c.shadow ? "would hold" : "held"} ${formatINR(c.heldAmount)} + lost ${formatINR(c.withdrawnAmount)}`;
       consEl.className = "conservation mono";
     }
     el("case-risk-val").textContent = Number(c.riskScore).toFixed(2);
@@ -688,7 +717,7 @@
 
     const allAccounts = c.accounts || [];
     el("cnt-all").textContent = String(allAccounts.length);
-    el("cnt-frozen").textContent = String(allAccounts.filter((a) => a.status === "FROZEN").length);
+    el("cnt-frozen").textContent = String(allAccounts.filter(isFrozen).length);
     el("cnt-mule").textContent = String(allAccounts.filter((a) => a.role === "MULE").length);
     el("cnt-held").textContent = String(allAccounts.filter((a) => Number(a.heldAmount) > 0).length);
     el("cnt-victim").textContent = String(allAccounts.filter((a) => a.role === "VICTIM").length);
@@ -701,7 +730,7 @@
     });
 
     const filtered = allAccounts.filter((acc) => {
-      if (activeFilter === "frozen") return acc.status === "FROZEN";
+      if (activeFilter === "frozen") return isFrozen(acc);
       if (activeFilter === "mule") return acc.role === "MULE";
       if (activeFilter === "held") return Number(acc.heldAmount) > 0;
       if (activeFilter === "victim") return acc.role === "VICTIM";
@@ -725,7 +754,7 @@
     for (const acc of filtered) {
       const tr = document.createElement("tr");
       let chipCls = "";
-      if (acc.status === "FROZEN") { tr.className = "row-frozen"; chipCls = "chip-frozen"; }
+      if (isFrozen(acc)) { tr.className = "row-frozen"; chipCls = "chip-frozen"; }
       else if (acc.role === "VICTIM") { tr.className = "row-victim"; }
       else if (acc.role === "SUSPECT") { tr.className = "row-released"; chipCls = "chip-released"; }
       else if (Number(acc.heldAmount) > 0) { tr.className = "row-mule-held"; chipCls = "chip-mule"; }
@@ -742,7 +771,7 @@
 
       const tdStatus = document.createElement("td");
       const sBadge = document.createElement("span");
-      sBadge.className = "badge " + (acc.status === "FROZEN" ? "badge-frozen" : "badge-active");
+      sBadge.className = "badge " + (isFrozen(acc) ? "badge-frozen" : "badge-active");
       sBadge.textContent = acc.status;
       tdStatus.appendChild(sBadge);
 
@@ -752,7 +781,7 @@
       if (heldVal > 0) {
         const wrap = document.createElement("span");
         wrap.className = "bar-cell";
-        wrap.append(makeMiniBar((heldVal / maxHeld) * 100, acc.status === "FROZEN" ? "fill-high" : "fill-held"), document.createTextNode(formatINR(heldVal)));
+        wrap.append(makeMiniBar((heldVal / maxHeld) * 100, isFrozen(acc) ? "fill-high" : "fill-held"), document.createTextNode(formatINR(heldVal)));
         tdHeld.appendChild(wrap);
       } else {
         tdHeld.textContent = formatINR(0);
@@ -760,7 +789,7 @@
 
       const tdAct = document.createElement("td");
       tdAct.className = "num";
-      if (acc.role !== "VICTIM" && (Number(acc.heldAmount) > 0 || acc.status === "FROZEN")) {
+      if (!c.shadow && acc.role !== "VICTIM" && (Number(acc.heldAmount) > 0 || acc.status === "FROZEN")) {
         const relBtn = document.createElement("button");
         relBtn.type = "button";
         relBtn.className = "btn btn-release";
@@ -950,7 +979,7 @@
     if (list.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 5;
+      td.colSpan = 7;
       td.className = "muted-empty";
       td.textContent = state.counters.redis === "UP" ? "No account activity in the last 24 hours." : "Redis is unavailable right now.";
       tr.appendChild(td);
@@ -960,8 +989,12 @@
     const maxOut = Math.max(1, ...list.map((a) => Number(a.transfersOut || 0)));
     for (const a of list) {
       const tr = document.createElement("tr");
+      const tdId = document.createElement("td");
+      tdId.className = "mono";
+      tdId.textContent = String(a.accountId);
+
       const tdName = document.createElement("td");
-      tdName.appendChild(makeAcctChip(a.name || "Account", a.receivers >= 4 ? "chip-mule" : "", a.accountId));
+      tdName.appendChild(makeAcctChip(a.name || "Account", a.receivers >= 4 ? "chip-mule" : ""));
 
       const tdOut = document.createElement("td");
       tdOut.className = "num mono";
@@ -982,7 +1015,20 @@
       tdPay.className = "num mono muted-text";
       tdPay.textContent = String(a.payers);
 
-      tr.append(tdName, tdOut, tdRec, tdIn, tdPay);
+      const tdVerify = document.createElement("td");
+      tdVerify.className = "num";
+      if (isVerified(a.accountId)) {
+        tdVerify.appendChild(verifiedBadge());
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-release";
+        btn.textContent = "Verify";
+        btn.addEventListener("click", () => startVerify(a.accountId));
+        tdVerify.appendChild(btn);
+      }
+
+      tr.append(tdId, tdName, tdOut, tdRec, tdIn, tdPay, tdVerify);
       tbody.appendChild(tr);
     }
   }
@@ -1048,6 +1094,11 @@
       renderCaseDetail();
       return;
     }
+    if (state.selectedCaseId < 0) {
+      state.selectedCase = state.cases.find((c) => c.id === state.selectedCaseId) || null;
+      renderCaseDetail();
+      return;
+    }
     try {
       state.selectedCase = await apiFetch(`/api/cases/${state.selectedCaseId}`);
       renderCaseDetail();
@@ -1065,6 +1116,7 @@
     state.txById.clear();
     state.cases = [];
     state.newestCaseId = 0;
+    state.newestShadowId = 0;
     state.selectedCaseId = null;
     state.selectedCase = null;
     state.autoSwitchedCaseId = null;
@@ -1088,13 +1140,14 @@
     if (!state.hasLoadedOnce) renderFeed();
     setConsoleLoading(true);
     try {
-      const [newTxs, cases, status, modeRes, allowlist, audit] = await Promise.all([
+      const [newTxs, cases, status, modeRes, allowlist, audit, shadows] = await Promise.all([
         apiFetch(`/api/transactions?afterId=${state.afterId}`),
         apiFetch("/api/cases"),
         apiFetch("/api/status"),
         apiFetch("/api/mode").catch(() => null),
         apiFetch("/api/allowlist").catch(() => null),
         apiFetch("/api/audit").catch(() => null),
+        apiFetch("/api/shadow").catch(() => []),
       ]);
 
       // Cross-tab reset sync (preserved from Atharva)
@@ -1135,10 +1188,13 @@
       state.hasLoadedOnce = true;
 
       if (Array.isArray(cases)) {
-        state.cases = cases;
+        state.cases = [...shadows.map(shadowAsCase), ...cases];
         const newest = cases.reduce((max, c) => Math.max(max, c.id), 0);
         if (newest > (state.newestCaseId || 0)) state.selectedCaseId = newest;
         state.newestCaseId = newest;
+        const newestShadow = shadows.reduce((max, s) => Math.max(max, s.transactionId), 0);
+        if (newestShadow > state.newestShadowId) state.selectedCaseId = -newestShadow;
+        state.newestShadowId = newestShadow;
         if (state.cases.length === 0) {
           state.selectedCaseId = null;
           state.selectedCase = null;
@@ -1187,11 +1243,25 @@
     }
   }
 
+  // from a row in Account activity: only the reason is left to type
+  function startVerify(accountId) {
+    state.consoleTab = "allowlist";
+    renderConsoleTabs();
+    el("allowlist-account").value = accountId;
+    el("allowlist-reason").focus();
+  }
+
   async function addAllowlist(e) {
     e.preventDefault();
     const accountId = Number(el("allowlist-account").value);
     const reason = el("allowlist-reason").value.trim();
     if (!accountId || !reason) return;
+    const open = state.cases.find((c) => !c.shadow && c.status === "OPEN" && c.suspectAccountId === accountId);
+    if (open) openVerifyModal(open, accountId, reason);
+    else await verifyAccount(accountId, reason);
+  }
+
+  async function verifyAccount(accountId, reason) {
     setBtnLoading("btn-allowlist-add", true);
     try {
       state.allowlist = await apiFetch("/api/allowlist", {
@@ -1229,16 +1299,24 @@
       : `Release hold on ${state.pendingModal.name}?`;
     el("release-modal-summary").textContent = isSuspect
       ? `Lifts the ${formatINR(acc.heldAmount)} hold and restores ${state.pendingModal.name} to ACTIVE (if not suspect in another open case).`
-      : `Releases the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingModal.name} (${acc.role}) in Case #${caseId}.`;
+      : `Releases the ${formatINR(acc.heldAmount)} partial hold on ${state.pendingModal.name} (${acc.role}) in Case #${caseNo(caseId)}.`;
     el("release-confirm").textContent = "Confirm Release";
     el("release-modal").classList.remove("hidden");
   }
 
   function openDismissModal(caseId) {
     state.pendingModal = { kind: "dismiss", caseId };
-    el("release-modal-title").textContent = `Dismiss Case #${caseId} as false alarm?`;
-    el("release-modal-summary").textContent = `Releases every account in case #${caseId} and closes the case.`;
+    el("release-modal-title").textContent = `Dismiss Case #${caseNo(caseId)} as false alarm?`;
+    el("release-modal-summary").textContent = `Releases every account in case #${caseNo(caseId)} and closes the case.`;
     el("release-confirm").textContent = "Release all";
+    el("release-modal").classList.remove("hidden");
+  }
+
+  function openVerifyModal(c, accountId, reason) {
+    state.pendingModal = { kind: "verify", accountId, reason };
+    el("release-modal-title").textContent = `Verify ${c.suspectName}, the suspect in ${caseName(c)}?`;
+    el("release-modal-summary").textContent = `A verified account is trusted, so this also closes ${caseName(c)} as a false alarm and releases all ${formatINR(c.heldAmount)} held in it.`;
+    el("release-confirm").textContent = "Verify and release";
     el("release-modal").classList.remove("hidden");
   }
 
@@ -1250,11 +1328,16 @@
   async function confirmModal() {
     if (!state.pendingModal) return;
     const action = state.pendingModal;
+    if (action.kind === "verify") {
+      closeReleaseModal();
+      await verifyAccount(action.accountId, action.reason);
+      return;
+    }
     setBtnLoading("release-confirm", true);
     try {
       if (action.kind === "dismiss") {
         state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/dismiss`, { method: "POST" });
-        showToast(`Case #${action.caseId} closed, all accounts released.`, "ok");
+        showToast(`Case #${caseNo(action.caseId)} closed, all accounts released.`, "ok");
       } else {
         state.selectedCase = await apiFetch(`/api/cases/${action.caseId}/release`, {
           method: "POST",
@@ -1283,7 +1366,7 @@
       state.viewMode = "all";
       syncViewToggle();
       renderGraph();
-      showToast("Normal payments started. They run until you press Reset.", "ok");
+      showToast("Normal payments started. They run for 25 minutes, or until you press Reset.", "ok");
       await pollOnce();
     } catch (err) {
       if (err.status !== 401) showToast(err.message, "error");
@@ -1307,10 +1390,38 @@
   }
 
   /** Says whose data is on the dashboard: our sample data or an uploaded file. */
+  // each user has a block of 10000 numbers, so everyone's first case is case 1
+  function caseNo(id) {
+    return id % 10000;
+  }
+
+  function caseName(c) {
+    return c.shadow ? `Shadow alert ${c.number}` : `Case #${caseNo(c.id)}`;
+  }
+
+  function isFrozen(acc) {
+    return acc.status === "FROZEN" || acc.status === "WOULD FREEZE";
+  }
+
+  // the same shape as a case, so it is drawn the same way; the minus sign keeps its id apart
+  function shadowAsCase(s, index, all) {
+    return {
+      ...s,
+      shadow: true,
+      id: -s.transactionId,
+      number: all.length - index,
+      status: "NOTHING HELD",
+      heldAmount: s.wouldHold,
+      accounts: s.accounts.map((a) => ({
+        ...a, heldAmount: a.wouldHold, status: a.role === "SUSPECT" ? "WOULD FREEZE" : "ACTIVE",
+      })),
+    };
+  }
+
   function renderSource() {
     if (!state.hasLoadedOnce) return;
-    // accounts from an uploaded file are numbered from 1000
-    const uploaded = state.transactions.some((t) => t.from >= 1000);
+    // accounts from an uploaded file are numbered from 1000 in each user's block of 10000
+    const uploaded = state.transactions.some((t) => t.from % 10000 >= 1000);
     const source = uploaded ? "SHOWING: YOUR UPLOADED FILE" : "SHOWING: SAMPLE DATA";
     if (el("data-source").textContent === source) return;
     el("data-source").textContent = source;
@@ -1471,6 +1582,8 @@
     syncViewToggle();
     syncRolloutUI(false);
     pollOnce();
-    setInterval(pollOnce, POLL_MS);
+    // a hidden tab asks for nothing, and catches up as soon as it is opened again
+    setInterval(() => document.hidden || pollOnce(), POLL_MS);
+    document.addEventListener("visibilitychange", () => document.hidden || pollOnce());
   });
 })();

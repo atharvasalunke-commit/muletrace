@@ -19,6 +19,8 @@ import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,18 +53,24 @@ public class CaseService {
                 List.of(CaseRole.SUSPECT, CaseRole.MULE), CaseStatus.OPEN, trigger.getCreatedAt().minusHours(24));
         boolean isNew = open.isEmpty();
         FraudCase fraudCase = isNew
-                ? cases.save(new FraudCase(trigger, risk.score(), risk.reasons()))
+                ? cases.save(new FraudCase(nextId(trigger.getFromAccountId()), trigger, risk.score(), risk.reasons()))
                 : open.getFirst();
         apply(fraudCase);
         if (isNew) {
-            audit.add("system", "CASE_OPENED",
-                    "Case " + fraudCase.getId() + " on account " + trigger.getFromAccountId());
+            audit.add(Space.of(fraudCase.getId()).start(), "system", "CASE_OPENED",
+                    "Case " + Space.number(fraudCase.getId()) + " on account " + trigger.getFromAccountId());
         }
+    }
+
+    /** Each space numbers its cases from 1. Safe because only the worker thread opens cases. */
+    private long nextId(long accountId) {
+        Space space = Space.of(accountId);
+        return cases.lastId(space.start(), space.end()) + 1;
     }
 
     /** What flag() would trace, without saving, freezing or holding anything. */
     public Tracer.Trace preview(Transaction trigger, Risk risk) {
-        return trace(new FraudCase(trigger, risk.score(), risk.reasons()));
+        return trace(new FraudCase(0, trigger, risk.score(), risk.reasons()));
     }
 
     /** A false alarm: releases every account in the case at once. */
@@ -74,7 +82,7 @@ public class CaseService {
                 release(caseId, member.getAccountId(), by);
             }
         }
-        audit.add(by, "FALSE_ALARM", "Case " + caseId + " dismissed, every account released");
+        audit.add(Space.of(caseId).start(), by, "FALSE_ALARM", "Case " + Space.number(caseId) + " dismissed, every account released");
         return get(caseId);
     }
 
@@ -116,15 +124,24 @@ public class CaseService {
     }
 
     private Tracer.Trace trace(FraudCase fraudCase) {
-        List<Transaction> completed = transactions.findByStatusAndCreatedAtGreaterThanEqualOrderByIdAsc(
-                TransactionStatus.COMPLETED, fraudCase.getCreatedAt().minusHours(24));
+        Space space = Space.of(fraudCase.getSuspectAccountId());
+        List<Transaction> completed =
+                transactions.findByStatusAndCreatedAtGreaterThanEqualAndFromAccountIdBetweenOrderByIdAsc(
+                        TransactionStatus.COMPLETED, fraudCase.getCreatedAt().minusHours(24),
+                        space.start(), space.end());
         return Tracer.trace(completed, fraudCase.getSuspectAccountId(), fraudCase.getTriggerTransactionId());
     }
 
-    public List<CaseSummary> list() {
-        return cases.findAllByOrderByIdDesc().stream()
+    private Map<Long, Account> byId(List<Long> ids) {
+        return accounts.findAllById(ids).stream().collect(Collectors.toMap(Account::getId, a -> a));
+    }
+
+    public List<CaseSummary> list(Space space) {
+        List<FraudCase> found = cases.findByIdBetweenOrderByIdDesc(space.start(), space.end());
+        Map<Long, Account> suspects = byId(found.stream().map(FraudCase::getSuspectAccountId).toList());
+        return found.stream()
                 .map(c -> new CaseSummary(c.getId(), c.getStatus(), c.getRiskScore(), c.getSuspectAccountId(),
-                        accounts.findById(c.getSuspectAccountId()).orElseThrow().getHolderName(),
+                        suspects.get(c.getSuspectAccountId()).getHolderName(),
                         c.getSourceAmount(), c.getHeldAmount(), c.getWithdrawnAmount(),
                         c.getCreatedAt().toInstant(ZoneOffset.UTC)))
                 .toList();
@@ -140,7 +157,7 @@ public class CaseService {
         }
 
         member.releaseHold(releasedBy);
-        audit.add(releasedBy, "RELEASE", "Case " + caseId + ", account " + accountId);
+        audit.add(Space.of(caseId).start(), releasedBy, "RELEASE", "Case " + Space.number(caseId) + ", account " + accountId);
         members.saveAndFlush(member);
 
         BigDecimal remainingHeld = members.findByCaseIdOrderByAccountId(caseId).stream()
@@ -168,10 +185,12 @@ public class CaseService {
     public CaseResponse get(long id) {
         FraudCase c = cases.findById(id).orElseThrow(() -> new NotFoundException("Unknown case: " + id));
         // victim first, then the suspect, then the mules
-        List<CaseResponse.Member> people = members.findByCaseIdOrderByAccountId(id).stream()
+        List<CaseAccount> inCase = members.findByCaseIdOrderByAccountId(id);
+        Map<Long, Account> all = byId(inCase.stream().map(CaseAccount::getAccountId).toList());
+        List<CaseResponse.Member> people = inCase.stream()
                 .sorted(Comparator.comparing(CaseAccount::getRole))
                 .map(m -> {
-                    Account a = accounts.findById(m.getAccountId()).orElseThrow();
+                    Account a = all.get(m.getAccountId());
                     return new CaseResponse.Member(a.getId(), a.getHolderName(), m.getRole(), a.getStatus(),
                             m.getHeldAmount());
                 })

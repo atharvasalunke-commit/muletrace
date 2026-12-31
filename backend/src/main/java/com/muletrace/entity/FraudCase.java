@@ -4,8 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -19,7 +17,6 @@ import org.hibernate.type.SqlTypes;
 public class FraudCase {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "trigger_transaction_id")
@@ -57,7 +54,8 @@ public class FraudCase {
     protected FraudCase() {
     }
 
-    public FraudCase(Transaction trigger, double riskScore, List<String> reasons) {
+    public FraudCase(long id, Transaction trigger, double riskScore, List<String> reasons) {
+        this.id = id;
         this.triggerTransactionId = trigger.getId();
         this.suspectAccountId = trigger.getFromAccountId();
         this.riskScore = riskScore;

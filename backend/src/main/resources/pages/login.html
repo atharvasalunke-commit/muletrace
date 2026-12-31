@@ -271,7 +271,7 @@
       <label class="field">Username
         <input type="text" id="username" value="security" autocomplete="username" autocapitalize="none" required autofocus></label>
       <label class="field">Password
-        <input type="password" class="secret" id="password" value="security-demo" autocomplete="current-password" required></label>
+        <input type="password" class="secret" id="password" autocomplete="current-password" required></label>
       <label class="show"><input type="checkbox" id="show"> Show password</label>
       <button id="submit" type="submit">Log in</button>
     </form>
@@ -291,6 +291,8 @@
   </aside>
 </div>
 <script>
+  // the next person to log in on this tab must not see the last one's results
+  sessionStorage.clear();
   const byId = id => document.getElementById(id);
   const form = byId('form'), message = byId('message'), submit = byId('submit');
 
@@ -308,12 +310,12 @@
     return data;
   }
 
-  const DEMO = { security: 'security-demo', staff: 'staff-demo' };
   document.querySelectorAll('.demo-chip').forEach(btn => {
     btn.onclick = () => {
       const u = btn.dataset.user;
       byId('username').value = u;
-      byId('password').value = DEMO[u] || '';
+      byId('password').value = '';
+      byId('password').focus();
       document.querySelectorAll('.demo-chip').forEach(b => b.classList.toggle('active', b === btn));
     };
   });

@@ -22,6 +22,9 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
  * Everyone logs in. A browser holds the JWT in a cookie, other clients send it as a Bearer
@@ -44,7 +47,14 @@ public class SecurityConfig {
         roles.setJwtGrantedAuthoritiesConverter(
                 jwt -> List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString("role"))));
 
+        String pagePolicy = PagePolicy.build();
         return http
+                .addFilterBefore(new RequestGuard(), HeaderWriterFilter.class)
+                .addFilterAfter(new UserLimit(), AuthorizationFilter.class)
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(pagePolicy))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicy.SAME_ORIGIN))
+                        .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=()")))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(OPEN.toArray(String[]::new)).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/cases/*/release", "/api/cases/*/dismiss",
@@ -54,7 +64,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/allowlist/*").hasRole("SECURITY")
                         .anyRequest().authenticated())
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // the token cookie is SameSite=Strict, so no CSRF token is needed
+                // RequestGuard refuses changes from other websites, and the cookie is SameSite=Strict
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .httpBasic(basic -> basic.authenticationEntryPoint(unauthorized))

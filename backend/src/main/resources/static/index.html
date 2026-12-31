@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@200..800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@200..800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
+  <script src="https://unpkg.com/cytoscape@3.30.4/dist/cytoscape.min.js" integrity="sha384-H3uzGzTfGHUAumB8+s4GEdfFwzAceN9wCCndN8AXubWKFIPuBSWKKtWDx7RhSf/z" crossorigin="anonymous" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -92,7 +92,7 @@
           <span class="infra-pill" id="redis-pill"><i class="dot dot-idle" id="redis-dot"></i><span class="mono" id="redis-label">Redis: —</span></span>
         </div>
         <div class="segmented" role="group" aria-label="Mode selector">
-          <button class="seg-btn" data-mode="SHADOW" type="button" title="Only log what would be held — ₹0 frozen">Shadow</button>
+          <button class="seg-btn" data-mode="SHADOW" type="button" title="Show what would be held. Nothing is frozen">Shadow</button>
           <button class="seg-btn active" data-mode="AUTO_HOLD" type="button" title="Freeze suspect &amp; place partial holds when flagged">Auto hold</button>
         </div>
         <span class="ops-hint" id="mode-hint">Freezes the suspect and holds the scam money. Reset switches back to Auto hold.</span>
@@ -214,6 +214,7 @@
           <span class="legend-item"><i class="ring rg-suspect"></i>Suspect (frozen)</span>
           <span class="legend-item"><i class="ring rg-mule-held"></i>Mule (money held)</span>
           <span class="legend-item"><i class="ring rg-mule-clear"></i>Mule (nothing held)</span>
+          <span class="legend-item"><b class="verified-mark">✓</b>Verified</span>
           <span class="legend-item"><i class="ring-diamond"></i>Cash withdrawal</span>
           <span class="legend-item"><i class="line-swatch"></i>Blocked</span>
         </div>
@@ -270,7 +271,7 @@
                       <th>Account</th>
                       <th>Role</th>
                       <th>Status</th>
-                      <th class="num">Held</th>
+                      <th class="num" id="th-held">Held</th>
                       <th class="num">Action</th>
                     </tr>
                   </thead>
@@ -334,7 +335,7 @@
 
       <div id="tab-allowlist" class="hidden">
         <form class="allowlist-form" id="allowlist-form">
-          <input id="allowlist-account" type="number" min="1" placeholder="Account ID (e.g. 20 for Employer)" required />
+          <input id="allowlist-account" type="number" min="1" placeholder="Account ID (see Account activity)" required />
           <input id="allowlist-reason" type="text" maxlength="200" placeholder="Why it is trusted (e.g. Verified payroll run)" required />
           <button class="btn btn-confirm btn-sm" id="btn-allowlist-add" type="submit">Verify account</button>
         </form>
@@ -361,15 +362,17 @@
         <table class="mini-table feed-table">
           <thead>
             <tr>
+              <th>Account ID</th>
               <th>Account</th>
               <th class="num">Payments out</th>
               <th class="num">Receivers</th>
               <th class="num">Payments in</th>
               <th class="num">Payers</th>
+              <th class="num">Verify</th>
             </tr>
           </thead>
           <tbody id="counters-body">
-            <tr><td colspan="5" class="muted-empty">No account activity in the last 24 hours.</td></tr>
+            <tr><td colspan="7" class="muted-empty">No account activity in the last 24 hours.</td></tr>
           </tbody>
         </table>
       </div>

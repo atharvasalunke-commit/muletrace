@@ -13,13 +13,15 @@ public class SettingsRepository {
         this.jdbc = jdbc;
     }
 
-    public Mode mode() {
-        return jdbc.sql("SELECT value FROM settings WHERE name = 'mode'").query(String.class).optional()
+    public Mode mode(long spaceStart) {
+        return jdbc.sql("SELECT value FROM settings WHERE name = ?")
+                .param("mode:" + spaceStart).query(String.class).optional()
                 .map(Mode::valueOf)
                 .orElse(Mode.AUTO_HOLD);
     }
 
-    public void setMode(Mode mode) {
-        jdbc.sql("REPLACE INTO settings (name, value) VALUES ('mode', ?)").param(mode.name()).update();
+    public void setMode(long spaceStart, Mode mode) {
+        jdbc.sql("REPLACE INTO settings (name, value) VALUES (?, ?)")
+                .params("mode:" + spaceStart, mode.name()).update();
     }
 }
