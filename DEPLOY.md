@@ -1,44 +1,29 @@
 # Deploying MuleTrace on Railway
 
-This deploys MuleTrace's **4 services** (MySQL, Redis, Python ML service, Java 25 Spring Boot backend) in ~5–10 minutes from GitHub (`atharvasalunke-commit/muletrace`, branch `main`).
+Four services: MySQL, Redis, the model (`ml-service`) and the backend. Allow about 30 minutes the
+first time. All data is simulated.
 
-> All data in MuleTrace is simulated. Set real strong passwords for `STAFF_PASSWORD`, `SECURITY_PASSWORD`, and `JWT_SECRET` before sharing the public URL.
+Railway is retiring `railway.toml`, so every setting below is entered by hand. Railway finds the
+two Dockerfiles by itself.
 
----
+## 1. Project and databases
 
-## 1. Create the Railway project
-1. Go to <https://railway.app> and sign in with GitHub.
-2. Click **New Project → Empty Project**.
+1. Go to <https://railway.com>, sign in with GitHub, and choose **New Project > Empty Project**.
+2. **Create > Database > MySQL**, then **Create > Database > Redis**. Wait until both are online.
 
----
+## 2. The model
 
-## 2. Add MySQL & Redis
-Inside your project canvas:
-1. Click **+ Create → Database → Add MySQL**.
-2. Click **+ Create → Database → Add Redis**.
+1. **Create > GitHub Repo > muletrace**. Rename the service to `ml-service`.
+2. **Settings**: Root Directory `/ml-service`, Watch Paths `/ml-service/**`, Healthcheck Path `/docs`.
+3. **Variables**: `PORT=8000`. The backend needs it to find the model.
 
-Wait ~15 seconds for both to show **Online**.
+If it is off, scams are still caught, because the rule decides.
 
----
+## 3. The backend
 
-## 3. Add the Python ML service (`ml-service`) *(optional)*
-> MuleTrace's velocity rule still flags scams even if `ml-service` is offline; deploying it enables live `xgb-1` ML scores in the **Live Transfers** table.
-
-1. Click **+ Create → GitHub Repo → `atharvasalunke-commit/muletrace`**.
-2. Open the new service → **Settings → Source → Root Directory** → set to **`ml-service`**.
-3. Railway automatically detects `ml-service/railway.toml` and `ml-service/Dockerfile` (excludes `data/`, `.venv/`, and CSVs).
-4. Optional variable: `MULETRACE_MODE=xgb` (default; set to `rule` to skip XGBoost).
-5. Deploy and note its private domain (under **Settings → Networking → Private Networking**). It listens on `$PORT` (default `8000`).
-
----
-
-## 4. Add the Spring Boot backend (`backend`)
-1. Click **+ Create → GitHub Repo → `atharvasalunke-commit/muletrace`**.
-2. Open the new service → **Settings → Source → Root Directory** → set to **`backend`**.
-3. Railway detects `backend/railway.toml` and builds with `eclipse-temurin:25-jdk` / `25-jre`.
-   - The Flyway migrations run automatically on first boot.
-   - `login-hero.mp4` (`3.74 MB`) is bundled inside the JAR automatically.
-4. Go to **Variables → Raw Editor** and paste (replace the 3 placeholder values with your own secrets, and match the exact service names `MySQL`, `Redis`, `ml-service` shown on your Railway canvas):
+1. **Create > GitHub Repo > muletrace** again. Rename the service to `backend`.
+2. **Settings**: Root Directory `/backend`, Watch Paths `/backend/**`, Healthcheck Path `/login`.
+3. **Variables > Raw Editor**:
 
 ```env
 DB_URL=jdbc:mysql://${{MySQL.MYSQLHOST}}:${{MySQL.MYSQLPORT}}/${{MySQL.MYSQLDATABASE}}
@@ -48,18 +33,28 @@ SPRING_DATA_REDIS_HOST=${{Redis.REDISHOST}}
 SPRING_DATA_REDIS_PORT=${{Redis.REDISPORT}}
 SPRING_DATA_REDIS_PASSWORD=${{Redis.REDISPASSWORD}}
 ML_URL=http://${{ml-service.RAILWAY_PRIVATE_DOMAIN}}:${{ml-service.PORT}}
-STAFF_PASSWORD=replace-with-strong-staff-password
-SECURITY_PASSWORD=replace-with-strong-security-password
-JWT_SECRET=replace-with-random-string-at-least-32-characters-long
+STAFF_PASSWORD=
+SECURITY_PASSWORD=
+JWT_SECRET=
 ```
 
-*(Note: Generate a random `JWT_SECRET` in PowerShell with `[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Max 256 }))`. If you skip `ml-service`, you can omit `ML_URL`.)*
+   The names before the dot must match the service names on the canvas. Fill in the last three with new
+   values, not the ones from your laptop. `openssl rand -hex 32` makes a good one. Never put them in Git.
+4. **Settings > Networking > Generate Domain** gives the public link.
 
-5. Go to **Settings → Networking → Generate Domain** to get your public `https://...up.railway.app` URL.
-6. Wait ~2–3 minutes for the first Maven + Docker build; Railway checks `/login` (`healthcheckPath = "/login"`).
+## 4. Check the link
 
----
+Register, press **Run scam**, and check that MySQL, Redis and the model show as connected. Then
+open a case and generate its report.
 
-## 5. Before sharing publicly
-- Update or remove the `DEMO ONLY` quick-fill buttons in `backend/src/main/resources/pages/login.html` if you changed `STAFF_PASSWORD` / `SECURITY_PASSWORD` away from `staff-demo` / `security-demo`.
-- Open your generated `https://...up.railway.app/login`, sign in as `security`, click **Live graph**, verify **MySQL**, **Redis**, and **ML model service** show `Connected` / `UP`, and press **Run Scam**.
+## 5. Making the credit last
+
+- Memory is the main cost. The image already limits it: all four services together used about 590 MB
+  on a laptop. See the **Usage** page for the real number.
+- Watch Paths stop a change to the documents from starting a new build.
+- To save a little more, add `--innodb-buffer-pool-size=64M --max-connections=30` to the end of the MySQL
+  start command.
+- Delete the project when judging is over.
+
+Anyone with the link can register, also as a security officer. They only see their own data. That is
+for the demo.

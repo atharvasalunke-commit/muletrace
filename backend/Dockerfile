@@ -16,4 +16,7 @@ COPY --from=build /app/target/*.jar app.jar
 USER appuser
 
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "exec java -Dserver.port=${PORT:-8080} -jar /app/app.jar"]
+# small on purpose: hosting is paid by memory (measured 409 MB before, 299 MB with these)
+ENV MALLOC_ARENA_MAX=2 \
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+ENTRYPOINT ["sh", "-c", "exec java -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -Dserver.port=${PORT:-8080} -jar /app/app.jar"]
