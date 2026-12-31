@@ -8,7 +8,7 @@
 
 **Follow the scam money. Hold only the scam money.**
 
-### 👉 [Try it live](https://backend-production-68c6e503.up.railway.app/register) (register in 10 seconds)
+### 👉 [Try it live](https://muletrace.up.railway.app/register) (register in 10 seconds)
 
 > **All data is simulated.** MuleTrace is not connected to any real bank or to UPI. Bank names are real,
 > but every person, account and payment is made up.
@@ -37,7 +37,7 @@ Held and lost always add up to the scam amount.
 
 ## Try it in 2 minutes
 
-1. Open the [live site](https://backend-production-68c6e503.up.railway.app/register) and register as a
+1. Open the [live site](https://muletrace.up.railway.app/register) and register as a
    **security officer**. You get your own private sample data.
 2. Open the **Live dashboard** and press **Run a scam**. After about 10 seconds a case opens. The amounts are
    different every time.
